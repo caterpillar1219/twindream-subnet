@@ -283,8 +283,8 @@ async def run_e2e(args: argparse.Namespace) -> int:
             if mg
             else None
         )
-        existing_val_stake = float(existing_val.total_stake.tao) if existing_val is not None else 0.0
-        if args.validator_stake_tao > 0 and existing_val_stake < args.validator_stake_tao:
+        existing_val_stake_rao = int(existing_val.total_stake.rao) if existing_val is not None else 0
+        if args.validator_stake_tao > 0 and existing_val_stake_rao == 0:
             stake_res = await st.execute(
                 bt.AddStake(
                     hotkey_ss58=validator_w.hotkey.ss58_address,
@@ -299,7 +299,7 @@ async def run_e2e(args: argparse.Namespace) -> int:
             if not stake_res.success:
                 raise RuntimeError(f"AddStake failed: {stake_res.error or stake_res.message}")
         else:
-            print(f"      Validator already staked ({existing_val_stake:.4f} TAO >= {args.validator_stake_tao} TAO); skipping AddStake")
+            print(f"      Validator already staked ({existing_val.total_stake if existing_val else 0}); skipping AddStake")
 
         # Wait for an epoch step on fast-block localnet if validator doesn't have permit yet
         mg = await bt.metagraph.fetch(st, netuid, commitments=False)
