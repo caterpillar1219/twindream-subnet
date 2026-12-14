@@ -6556,7 +6556,13 @@ function main() {
     );
     process.exit(1);
   }
-  const candidate = parsedJson && typeof parsedJson === "object" && "story" in parsedJson && typeof parsedJson.story === "object" ? parsedJson.story : parsedJson;
+  const rawCandidate = parsedJson && typeof parsedJson === "object" && "story" in parsedJson && typeof parsedJson.story === "object" ? parsedJson.story : parsedJson;
+  let candidate = rawCandidate;
+  if (rawCandidate && typeof rawCandidate === "object" && !Array.isArray(rawCandidate) && "schemaVersion" in rawCandidate) {
+    const rest = { ...rawCandidate };
+    delete rest.schemaVersion;
+    candidate = rest;
+  }
   const validated = storyFileSchema.safeParse(candidate);
   if (!validated.success) {
     const errors2 = validated.error.issues.map((issue) => ({

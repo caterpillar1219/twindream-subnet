@@ -84,13 +84,21 @@ function main() {
   }
 
   // Accept either a raw StoryFile or the /api/subnet/stories/[slug] wrapper `{ story: StoryFile }`
-  const candidate =
+  const rawCandidate =
     parsedJson &&
     typeof parsedJson === 'object' &&
     'story' in parsedJson &&
     typeof (parsedJson as Record<string, unknown>).story === 'object'
       ? (parsedJson as Record<string, unknown>).story
       : parsedJson;
+
+  // Strip optional transport-level `schemaVersion` key if present before strict schema validation
+  let candidate: unknown = rawCandidate;
+  if (rawCandidate && typeof rawCandidate === 'object' && !Array.isArray(rawCandidate) && 'schemaVersion' in rawCandidate) {
+    const rest = { ...(rawCandidate as Record<string, unknown>) };
+    delete rest.schemaVersion;
+    candidate = rest;
+  }
 
   const validated = storyFileSchema.safeParse(candidate);
   if (!validated.success) {
