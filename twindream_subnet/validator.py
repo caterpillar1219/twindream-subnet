@@ -18,7 +18,7 @@ from typing import Any
 
 from .canonical import compute_payload_commitment, verify_signed_daily_log
 from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
-from .dedup import StoryFingerprint, build_story_fingerprint, detect_duplicate_worlds
+from .dedup import StoryFingerprint, analyze_duplicate_worlds, build_story_fingerprint
 from .scoring import (
     MarketParams,
     ScoringResult,
@@ -88,22 +88,7 @@ def verify_stories_for_log(
         approved_at = entry.get("approved_at")
         quality_weight_pct = int(entry.get("quality_weight_pct") or 0)
         log_has_art = bool(entry.get("has_required_art", False))
-
-        # Skip downloading/checking stories that can never earn emissions
-        if is_official or not miner_hotkey:
-            verified[wid] = VerifiedStoryInfo(
-                world_id=wid,
-                slug=slug,
-                miner_hotkey=miner_hotkey,
-                is_official=is_official,
-                from_platform_draft=from_platform_draft,
-                approved_at=approved_at,
-                quality_weight_pct=quality_weight_pct,
-                has_required_art=log_has_art,
-                checker_ok=False,
-                qualified_chapters=0,
-            )
-            continue
+        can_earn_emissions = (not is_official) and bool(miner_hotkey)
 
         checker_ok = False
         qualified_chapters = 0
@@ -115,41 +100,43 @@ def verify_stories_for_log(
             if candidate.exists():
                 local_file = candidate
 
+        story_payload: dict[str, Any] | None = None
         if local_file is not None:
-            story_payload = json.loads(local_file.read_text(encoding="utf-8"))
-            if isinstance(story_payload, dict) and isinstance(story_payload.get("story"), dict):
-                story_payload = story_payload["story"]
-            expected_hash = str(entry.get("content_hash") or "").strip().lower()
-            recomputed_hash = compute_payload_commitment(story_payload)
-            if expected_hash and expected_hash != recomputed_hash:
-                checker_ok = False
-                qualified_chapters = 0
-            else:
-                chk = run_story_checker(story_payload, checker_cli=checker_cli)
-                checker_ok = chk.ok
-                qualified_chapters = chk.qualified_chapters
-                checker_has_art = log_has_art and chk.has_required_art
-                if chk.ok:
-                    fingerprints.append(build_story_fingerprint(wid, story_payload))
-                    priority_entries.append((0 if is_official else 1, str(approved_at or "9999"), wid))
+            raw_loaded = json.loads(local_file.read_text(encoding="utf-8"))
+            if isinstance(raw_loaded, dict) and isinstance(raw_loaded.get("story"), dict):
+                story_payload = raw_loaded["story"]
+            elif isinstance(raw_loaded, dict):
+                story_payload = raw_loaded
         elif base_url and entry.get("story_file_path"):
             story_url = f"{base_url}{entry['story_file_path']}"
             envelope = _http_get_json(story_url)
             story_payload = envelope.get("story") if isinstance(envelope.get("story"), dict) else envelope
+
+        if story_payload is not None:
             expected_hash = str(entry.get("content_hash") or "").strip().lower()
-            # Always recompute SHA-256 locally over canonical JSON of the downloaded story — NEVER trust envelope['content_hash']
+            # Always recompute SHA-256 locally over canonical JSON — NEVER trust envelope['content_hash']
             recomputed_hash = compute_payload_commitment(story_payload)
             if expected_hash and expected_hash != recomputed_hash:
                 checker_ok = False
                 qualified_chapters = 0
             else:
-                chk = run_story_checker(story_payload, checker_cli=checker_cli)
-                checker_ok = chk.ok
-                qualified_chapters = chk.qualified_chapters
-                checker_has_art = log_has_art and chk.has_required_art
-                if chk.ok:
+                if can_earn_emissions:
+                    chk = run_story_checker(story_payload, checker_cli=checker_cli)
+                    checker_ok = chk.ok
+                    qualified_chapters = chk.qualified_chapters
+                    checker_has_art = log_has_art and chk.has_required_art
+                    if chk.ok:
+                        fingerprints.append(build_story_fingerprint(wid, story_payload))
+                        priority_entries.append((1, str(approved_at or "9999"), wid))
+                else:
+                    # Official benchmarks & unbound stories STILL enter the catalogue dedup corpus
+                    # (with official benchmarks taking top priority 0) so cloning an official story
+                    # like After Leifeng Pagoda is caught, while scoring.py still assigns 0 emissions.
                     fingerprints.append(build_story_fingerprint(wid, story_payload))
                     priority_entries.append((0 if is_official else 1, str(approved_at or "9999"), wid))
+        elif not can_earn_emissions:
+            # Offline fixture without story file on disk: official/unbound story earns 0 anyway
+            pass
         elif trust_fixture_chapters:
             # Offline math-only reproducibility fixture mode
             checker_ok = bool(entry.get("checker_ok", True))
@@ -174,11 +161,11 @@ def verify_stories_for_log(
             qualified_chapters=qualified_chapters,
         )
 
-    # Apply deterministic catalogue-wide clone/skeleton deduplication across verified stories
+    # Apply deterministic catalogue-wide clone/skeleton deduplication across ALL stories (including official benchmarks)
     if fingerprints:
         ordered_ids = [wid for _, _, wid in sorted(priority_entries)]
-        dup_map = detect_duplicate_worlds(fingerprints, priority_order=ordered_ids)
-        for dup_wid, dup_reason in dup_map.items():
+        dedup_res = analyze_duplicate_worlds(fingerprints, priority_order=ordered_ids)
+        for dup_wid, dup_reason in dedup_res.duplicates.items():
             prev = verified[dup_wid]
             verified[dup_wid] = VerifiedStoryInfo(
                 world_id=prev.world_id,
@@ -192,6 +179,23 @@ def verify_stories_for_log(
                 checker_ok=prev.checker_ok,
                 qualified_chapters=prev.qualified_chapters,
                 duplicate_reason=dup_reason,
+                review_flag=prev.review_flag,
+            )
+        for rev_wid, rev_reason in dedup_res.review_flags.items():
+            prev = verified[rev_wid]
+            verified[rev_wid] = VerifiedStoryInfo(
+                world_id=prev.world_id,
+                slug=prev.slug,
+                miner_hotkey=prev.miner_hotkey,
+                is_official=prev.is_official,
+                from_platform_draft=prev.from_platform_draft,
+                approved_at=prev.approved_at,
+                quality_weight_pct=prev.quality_weight_pct,
+                has_required_art=prev.has_required_art,
+                checker_ok=prev.checker_ok,
+                qualified_chapters=prev.qualified_chapters,
+                duplicate_reason=prev.duplicate_reason,
+                review_flag=rev_reason,
             )
 
     return verified
@@ -324,6 +328,7 @@ def _format_result_dict(result: ScoringResult) -> dict[str, Any]:
                 "work_points": b.work_points,
                 "total_score": b.total_score,
                 "work_ineligible_reason": b.work_ineligible_reason,
+                "review_flag": b.review_flag,
             }
             for b in result.story_breakdowns
         ],

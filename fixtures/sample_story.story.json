@@ -1,0 +1,466 @@
+{
+  "title": "The Harbor Watchman's Oath",
+  "tagline": "Three foggy nights to uncover who falsified the lighthouse manifest.",
+  "synopsis": "When an unscheduled cargo barge runs aground beneath the northern lighthouse, you are summoned to audit the harbor ledger before the storm tide erases the manifest. Over three tense chapters you question the watchman, inspect the signal tower, and decide whether to expose the forgery or shelter the one person who kept the lamp burning.",
+  "tags": ["mystery", "romance", "harbor"],
+  "config": {
+    "audience": "all",
+    "coverR2Key": "/art/sample/cover.jpg",
+    "setting": {
+      "era": "Early 20th century coastal town",
+      "genre": "Atmospheric Mystery Romance",
+      "heatLevel": "slow_burn"
+    },
+    "playerRole": {
+      "label": "Harbor Auditor",
+      "pronouns": "they/them",
+      "defaultName": "Rowan"
+    },
+    "characters": [
+      {
+        "id": "marcus",
+        "name": "Marcus Vance",
+        "role": "Head Lighthouse Watchman",
+        "age": "29",
+        "persona": "Guarded, meticulous, and fiercely loyal to the coastal crew. Speaks in measured clipped sentences when hiding a burden, softens when someone notices the quiet sacrifices he makes at the signal lamp.",
+        "publicBio": "Keeper of the North Pier signal tower for seven winters.",
+        "greeting": "The foghorn already told me you were coming up the stairs. Set your lantern on the brass ledge and show me your warrant.",
+        "coverR2Key": "/art/sample/marcus-cover.jpg",
+        "sprites": {
+          "neutral": "/art/sample/marcus-neutral.png",
+          "happy": "/art/sample/marcus-happy.png",
+          "intense": "/art/sample/marcus-intense.png"
+        },
+        "romanceable": true
+      },
+      {
+        "id": "clara",
+        "name": "Clara Mercer",
+        "role": "Harbor Clerk",
+        "age": "27",
+        "persona": "Sharp-eyed bookkeeper who tracks every crate off the ferries and refuses to let the shipping syndicate intimidate the docks.",
+        "publicBio": "Senior clerk at the North Pier customs desk.",
+        "greeting": "If you are looking for the missing carbon sheet, you are two hours late and three signatures short.",
+        "coverR2Key": "/art/sample/clara-cover.jpg",
+        "sprites": {
+          "neutral": "/art/sample/clara-neutral.png"
+        },
+        "romanceable": false
+      }
+    ],
+    "stats": [
+      {
+        "id": "trust",
+        "label": "Trust",
+        "min": 0,
+        "max": 100,
+        "initial": 20,
+        "color": "#38bdf8",
+        "role": "closeness",
+        "brackets": [
+          { "min": 0, "max": 39, "label": "Wary", "levelPrompt": "Marcus keeps answers brief and guards the signal log." },
+          { "min": 40, "max": 69, "label": "Allied", "levelPrompt": "Marcus shares private warnings and watches your back on the pier." },
+          { "min": 70, "max": 100, "label": "Devoted", "levelPrompt": "Marcus speaks openly without armor and puts your safety ahead of the guild." }
+        ]
+      },
+      {
+        "id": "tension",
+        "label": "Tension",
+        "min": 0,
+        "max": 100,
+        "initial": 15,
+        "color": "#f43f5e",
+        "role": "tension",
+        "brackets": [
+          { "min": 0, "max": 39, "label": "Quiet", "levelPrompt": "The harbor stays calm beneath the fog." },
+          { "min": 40, "max": 100, "label": "Volatile", "levelPrompt": "Syndicate lookouts watch every stairwell and every word carries risk." }
+        ]
+      }
+    ],
+    "lorebook": [
+      {
+        "id": "lore_beacon",
+        "title": "North Pier Signal Tower",
+        "keys": ["lighthouse", "beacon", "signal tower"],
+        "content": "Built from dark granite above the northern shoals, the signal tower logs every vessel crossing the breakwater after sunset."
+      },
+      {
+        "id": "lore_syndicate",
+        "title": "Saltworks Shipping Syndicate",
+        "keys": ["syndicate", "manifest", "barge"],
+        "content": "A private trading house that leases the outer docks and routinely pressures junior clerks to sign blind manifests."
+      }
+    ],
+    "opening": {
+      "id": "op_pier",
+      "title": "First Watch in the Fog",
+      "place": "North Pier Watchhouse",
+      "clock": "21:15",
+      "timeOfDay": "night",
+      "weather": "Heavy coastal fog",
+      "bgR2Key": "/art/sample/bg-pier.jpg",
+      "narration": "Rain beads along the brass telescope as the foghorn rolls across the breakwater. Marcus stands beside the open ledger table, his coat still soaked from hauling the emergency mooring line.",
+      "suggestions": [
+        { "kind": "action", "text": "Open the damp manifest book and compare the stamp dates." },
+        { "kind": "dialogue", "text": "Ask Marcus why the northern signal lamp dimmed for six minutes." },
+        { "kind": "thought", "text": "Study Clara's neatly folded customs receipts beside the inkwell." }
+      ]
+    },
+    "secrets": [
+      {
+        "id": "sec_forged_seal",
+        "fact": "Marcus hid the original carbon manifest inside the brass oil canister to protect Clara from the syndicate.",
+        "knownBy": ["marcus"],
+        "spoilerTerms": ["oil canister"],
+        "safeTruths": ["He insists the harbor manifest was altered after midnight."],
+        "revealWhen": { "whenFlags": { "found_canister": true } }
+      }
+    ],
+    "chapters": [
+      {
+        "id": "ch1_audit",
+        "number": 1,
+        "title": "The Altered Manifest",
+        "timeSpan": "Night One · 21:15 to 23:30",
+        "defaultPlace": "North Pier Watchhouse",
+        "defaultClock": "21:15",
+        "defaultWeather": "Heavy coastal fog",
+        "defaultTimeOfDay": "night",
+        "castCharacterIds": ["marcus", "clara"],
+        "minTurnsInChapter": 4,
+        "maxTurnsInChapter": 8,
+        "goal": "Inspect the torn manifest pages and decide whether to confront Marcus directly or share the discrepancy privately.",
+        "keyEvent": "Discovering the ink mismatch on page forty-two of the harbor log.",
+        "chapterHook": "A warning bell rings from the outer dock as someone slips out through the wet alley.",
+        "beats": [
+          {
+            "id": "ch1_b1_ledger",
+            "summary": "Examine the water-stained manifest ledger and notice the duplicate customs stamp.",
+            "required": true
+          },
+          {
+            "id": "ch1_b2_question",
+            "summary": "Press Marcus or Clara on who held the brass stamp after dusk.",
+            "isKeyChoice": true,
+            "required": true
+          }
+        ],
+        "events": [
+          {
+            "id": "ch1_ev_inspect_ledger",
+            "description": "The auditor checks page forty-two under the oil lamp and spots the forged customs ink.",
+            "recapLine": "Spotted the forged ink stamp on page forty-two of the harbor manifest.",
+            "deltas": { "trust": 10 },
+            "setFlags": { "inspected_manifest": true },
+            "completesBeatId": "ch1_b1_ledger",
+            "oneTime": true
+          },
+          {
+            "id": "ch1_ev_trust_marcus",
+            "description": "The auditor shares the discrepancy privately with Marcus instead of filing an immediate arrest.",
+            "recapLine": "Shared the ledger discrepancy privately with Marcus.",
+            "deltas": { "trust": 15 },
+            "setFlags": { "ch1_stance": "private" },
+            "completesBeatId": "ch1_b2_question",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch1_stance_grp",
+            "choiceSuggestion": {
+              "kind": "tender",
+              "text": "Close the watchhouse door and show Marcus the forged ink privately."
+            },
+            "oneTime": true
+          },
+          {
+            "id": "ch1_ev_confront_marcus",
+            "description": "The auditor formally challenges Marcus in front of Clara and demands the tower keys.",
+            "recapLine": "Formally challenged Marcus for the signal tower keys.",
+            "deltas": { "tension": 15 },
+            "setFlags": { "ch1_stance": "formal" },
+            "completesBeatId": "ch1_b2_question",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch1_stance_grp",
+            "choiceSuggestion": {
+              "kind": "defiant",
+              "text": "Demand the signal tower keys on the official record in front of Clara."
+            },
+            "oneTime": true
+          }
+        ],
+        "passiveFallback": {
+          "setFlags": { "ch1_stance": "formal" },
+          "note": "The watch bell strikes midnight before you decide; Clara files an automatic inspection notice.",
+          "recapLine": "Let the watch bell pass while Clara filed an automatic inspection notice."
+        }
+      },
+      {
+        "id": "ch2_tower",
+        "number": 2,
+        "title": "The Brass Canister",
+        "timeSpan": "Night Two · 22:00 to 01:00",
+        "defaultPlace": "Signal Tower Lamp Room",
+        "defaultClock": "22:00",
+        "defaultWeather": "Driving rain",
+        "defaultTimeOfDay": "night",
+        "castCharacterIds": ["marcus", "clara"],
+        "minTurnsInChapter": 4,
+        "maxTurnsInChapter": 8,
+        "goal": "Climb the spiral stairs to the lamp gallery and recover the hidden carbon sheet before the syndicate envoy arrives.",
+        "keyEvent": "Opening the brass oil canister and reading the true cargo manifest.",
+        "chapterHook": "Footsteps echo up the granite stairwell as the syndicate launch docks below.",
+        "openingProse": "Wind hammers the curved glass of the lamp room as the revolving lens sweeps pale arcs across the black swells. Marcus stands near the oil locker, watching your face by the amber glow.",
+        "openingSuggestions": [
+          { "kind": "action", "text": "Inspect the spare brass oil canisters beside the revolving lens." },
+          { "kind": "dialogue", "text": "Ask Marcus who boarded the breakwater launch an hour ago." },
+          { "kind": "thought", "text": "Check the staircase hatch to see if anyone followed you up." }
+        ],
+        "conditionalNotes": [
+          { "whenFlags": { "ch1_stance": "private" }, "note": "Marcus remembers you kept the discrepancy quiet last night and leaves the locker latch unbolted." },
+          { "whenFlags": { "ch1_stance": "formal" }, "note": "Marcus stays stiff after your formal challenge and keeps one hand on the tower ledger." }
+        ],
+        "beats": [
+          {
+            "id": "ch2_b1_canister",
+            "summary": "Find the sealed carbon manifest concealed inside the brass oil canister.",
+            "required": true
+          },
+          {
+            "id": "ch2_b2_pledge",
+            "summary": "Decide whether to stand beside Marcus or take the carbon sheet and act alone.",
+            "isKeyChoice": true,
+            "required": true
+          }
+        ],
+        "events": [
+          {
+            "id": "ch2_ev_find_canister",
+            "description": "Uncover the dry carbon manifest rolled inside the brass oil canister beside the lens.",
+            "recapLine": "Recovered the hidden carbon manifest from the brass oil canister.",
+            "deltas": { "trust": 12 },
+            "setFlags": { "found_canister": true },
+            "completesBeatId": "ch2_b1_canister",
+            "oneTime": true
+          },
+          {
+            "id": "ch2_ev_ally_marcus",
+            "description": "Swear to stand beside Marcus and trap the syndicate envoy at the morning hearing.",
+            "recapLine": "Pledged to stand with Marcus against the syndicate envoy.",
+            "deltas": { "trust": 18 },
+            "setFlags": { "pact_made": true },
+            "completesBeatId": "ch2_b2_pledge",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch2_pledge_grp",
+            "choiceSuggestion": {
+              "kind": "tender",
+              "text": "Promise Marcus you will confront the syndicate envoy together at dawn."
+            },
+            "oneTime": true
+          },
+          {
+            "id": "ch2_ev_go_alone",
+            "description": "Pocket the carbon sheet without promising Marcus protection from the harbor tribunal.",
+            "recapLine": "Took the carbon sheet to act independently at the tribunal.",
+            "deltas": { "tension": 18 },
+            "setFlags": { "acted_alone": true },
+            "completesBeatId": "ch2_b2_pledge",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch2_pledge_grp",
+            "choiceSuggestion": {
+              "kind": "scheming",
+              "text": "Fold the carbon sheet into your coat and keep your tribunal plan to yourself."
+            },
+            "oneTime": true
+          }
+        ],
+        "passiveFallback": {
+          "setFlags": { "acted_alone": true },
+          "note": "Heavy boots reach the landing before you speak, forcing you to pocket the manifest without a pledge.",
+          "recapLine": "Pocketed the manifest hastily as boots echoed up the stairwell."
+        }
+      },
+      {
+        "id": "ch3_hearing",
+        "number": 3,
+        "title": "Dawn Over the Breakwater",
+        "timeSpan": "Dawn · 05:30 to 07:00",
+        "defaultPlace": "Harbor Magistrate Pier",
+        "defaultClock": "05:30",
+        "defaultWeather": "Clearing mist",
+        "defaultTimeOfDay": "day",
+        "castCharacterIds": ["marcus", "clara"],
+        "minTurnsInChapter": 4,
+        "maxTurnsInChapter": 8,
+        "isFinale": true,
+        "goal": "Present the final verdict at the breakwater pier as the first ferry horn sounds.",
+        "keyEvent": "Exposing the shipping syndicate or sealing the ledger in silence.",
+        "chapterHook": "The storm lifts over the harbor as the magistrate calls your name.",
+        "openingProse": "Silver dawn breaks across the wet stone pier where the harbor magistrate waits beside an iron brazier. Clara holds the ledger folio tightly while Marcus watches from the foot of the lighthouse steps.",
+        "openingSuggestions": [
+          { "kind": "action", "text": "Step forward to the magistrate's table with the original carbon sheet." },
+          { "kind": "dialogue", "text": "Signal Marcus before calling the syndicate envoy to answer." },
+          { "kind": "thought", "text": "Weigh whether burning the sheet is the only way to keep the docks safe." }
+        ],
+        "beats": [
+          {
+            "id": "ch3_b1_verdict",
+            "summary": "Deliver your final audit report before the magistrate and the gathered dock crew.",
+            "isKeyChoice": true,
+            "required": true
+          }
+        ],
+        "events": [
+          {
+            "id": "ch3_ev_expose_together",
+            "description": "Lay the original carbon sheet on the table beside Marcus and clear both him and Clara.",
+            "recapLine": "Exposed the syndicate alongside Marcus and cleared his name.",
+            "whenFlags": { "found_canister": true, "pact_made": true },
+            "deltas": { "trust": 20 },
+            "setFlags": { "syndicate_exposed": true },
+            "completesBeatId": "ch3_b1_verdict",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch3_verdict_grp",
+            "triggersEndingId": "end_ssr_clear_harbor",
+            "choiceSuggestion": {
+              "kind": "tender",
+              "text": "Call Marcus forward and place the true carbon manifest before the magistrate."
+            },
+            "oneTime": true
+          },
+          {
+            "id": "ch3_ev_expose_alone",
+            "description": "Submit the carbon sheet alone as a cold formal audit without defending Marcus personally.",
+            "recapLine": "Submitted the carbon sheet alone and closed the tribunal formally.",
+            "whenFlags": { "found_canister": true, "acted_alone": true },
+            "deltas": { "tension": 5 },
+            "setFlags": { "syndicate_exposed": true },
+            "completesBeatId": "ch3_b1_verdict",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch3_verdict_grp",
+            "triggersEndingId": "end_sr_quiet_ledger",
+            "choiceSuggestion": {
+              "kind": "choice",
+              "text": "File the carbon sheet directly with the magistrate and step back."
+            },
+            "oneTime": true
+          },
+          {
+            "id": "ch3_ev_burn_sheet",
+            "description": "Drop the carbon sheet into the harbor brazier so the investigation ends in silence.",
+            "recapLine": "Burned the carbon sheet in the brazier to bury the inquiry.",
+            "completesBeatId": "ch3_b1_verdict",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch3_verdict_grp",
+            "triggersBadEndId": "end_r_ashes",
+            "warningLine": "Burning the carbon sheet will destroy your only proof and seal the syndicate's grip on the pier.",
+            "choiceSuggestion": {
+              "kind": "scheming",
+              "text": "Drop the rolled carbon manifest into the iron brazier before anyone reads it."
+            },
+            "oneTime": true
+          },
+          {
+            "id": "ch3_ev_leave_unfinished",
+            "description": "File an inconclusive audit report and board the morning ferry without naming the forger.",
+            "recapLine": "Filed an inconclusive report and boarded the morning ferry.",
+            "setFlags": { "left_unfinished": true },
+            "completesBeatId": "ch3_b1_verdict",
+            "requireEvidenceQuote": true,
+            "isKeyChoice": true,
+            "exclusiveGroup": "ch3_verdict_grp",
+            "triggersEndingId": "end_n_unfinished",
+            "choiceSuggestion": {
+              "kind": "action",
+              "text": "Seal an inconclusive ledger report and walk toward the ferry gangway."
+            },
+            "oneTime": true
+          }
+        ],
+        "passiveFallback": {
+          "setFlags": { "left_unfinished": true },
+          "note": "The morning ferry sounds its final whistle before you testify, closing the hearing unresolved.",
+          "recapLine": "Missed the tribunal call as the morning ferry departed.",
+          "endingId": "end_n_unfinished"
+        }
+      }
+    ],
+    "globalEvents": [
+      {
+        "id": "ge_lantern_kept",
+        "description": "Trimming the watchhouse wick steadies the signal beam across the reef.",
+        "deltas": { "trust": 4 },
+        "setFlags": { "trimmed_wick": true },
+        "oneTime": true
+      }
+    ],
+    "endings": [
+      {
+        "id": "end_ssr_clear_harbor",
+        "title": "Unbroken Beacon",
+        "rarity": "SSR",
+        "category": "main",
+        "terminal": true,
+        "summary": "The syndicate warrant is revoked at sunrise, and Marcus hands you the spare brass key to the lamp gallery as clear light breaks over the water.",
+        "hint": "Inspect the manifest, recover the canister, stand with Marcus, and expose the syndicate.",
+        "trigger": {
+          "minChapter": 3,
+          "minTurn": 1,
+          "whenFlags": {
+            "found_canister": true,
+            "pact_made": true,
+            "syndicate_exposed": true
+          }
+        }
+      },
+      {
+        "id": "end_sr_quiet_ledger",
+        "title": "The Solitary Audit",
+        "rarity": "SR",
+        "category": "main",
+        "terminal": true,
+        "summary": "The forgery is exposed on paper, though Marcus watches your ferry pull away from the granite wall without stepping down from the tower.",
+        "hint": "Expose the syndicate after choosing to act independently.",
+        "trigger": {
+          "minChapter": 3,
+          "minTurn": 1,
+          "whenFlags": {
+            "found_canister": true,
+            "syndicate_exposed": true,
+            "acted_alone": true
+          }
+        }
+      },
+      {
+        "id": "end_r_ashes",
+        "title": "Ash on the Tide",
+        "rarity": "R",
+        "category": "bad",
+        "terminal": true,
+        "summary": "With the carbon sheet reduced to embers, the syndicate retains the outer pier and the northern lamp goes dark before winter.",
+        "hint": "Burn the evidence at the breakwater hearing.",
+        "trigger": {
+          "minChapter": 3,
+          "minTurn": 1
+        }
+      },
+      {
+        "id": "end_n_unfinished",
+        "title": "Fogbound Departure",
+        "rarity": "N",
+        "category": "main",
+        "terminal": true,
+        "summary": "You file an inconclusive report and catch the morning ferry south while the foghorn still echoes behind you.",
+        "hint": "Reach the end of chapter three without resolving the forgery.",
+        "trigger": {
+          "minChapter": 3,
+          "minTurn": 1
+        }
+      }
+    ]
+  }
+}

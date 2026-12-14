@@ -31,7 +31,7 @@ Platform (Subnet Owner Hotkey)
 Independent Validator (Python + Node Checker)
   │  1. Reads on-chain `metagraph.owner_hotkey` for NetUID (no external PKI)
   │  2. Recomputes SHA-256 over canonical JSON & verifies sr25519 signature
-  │  3. Downloads each external `.story.json`, recomputes its SHA-256 locally, and runs `node checker/dist/cli.mjs`
+  │  3. Downloads every `.story.json` (including official benchmarks for dedup), recomputes SHA-256 locally, and runs `node checker/dist/cli.mjs`
   │  4. Computes 100% pure-integer 3-pool scores -> exact uint16 weights (sum = 65535)
   │  5. Submits `SetWeights(netuid, uids, weights_u16)` on-chain
   ▼
@@ -83,13 +83,15 @@ twindream-subnet/
 ├── docs/
 │   └── ANTI_GAMING.md       # Trust boundaries & 7-attack red-team defense matrix
 ├── fixtures/
-│   └── sample_daily_log.json # Signed localnet reproducibility fixture (clearly labeled simulated)
+│   ├── sample_daily_log.json   # Signed localnet reproducibility fixture (clearly labeled simulated)
+│   └── sample_story.story.json # Real-schema, TS-checker-passing story fixture for dedup & red-team CI
 ├── scripts/
-│   ├── e2e_chain.py          # Unified localnet / testnet deploy, stake, score & SetWeights runner
-│   ├── redteam_audit.py      # 7-attack offline adversarial anti-gaming verification suite
-│   └── run_localnet_e2e.sh   # One-command Docker Subtensor localnet end-to-end verification
+│   ├── e2e_chain.py            # Unified localnet / testnet deploy, stake, score & SetWeights runner
+│   ├── redteam_audit.py        # 7-attack offline adversarial anti-gaming verification suite
+│   └── run_localnet_e2e.sh     # One-command Docker Subtensor localnet end-to-end verification
 └── tests/
     ├── test_scoring.py
+    ├── test_dedup_and_redteam.py
     └── test_cross_lang_crypto.py
 ```
 

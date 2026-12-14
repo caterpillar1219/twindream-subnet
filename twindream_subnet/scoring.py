@@ -80,6 +80,7 @@ class VerifiedStoryInfo:
     checker_ok: bool
     qualified_chapters: int
     duplicate_reason: str | None = None
+    review_flag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,7 @@ class StoryScoreBreakdown:
     free_score: int
     total_score: int
     work_ineligible_reason: str | None
+    review_flag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -409,6 +411,7 @@ def score_daily_log(
                 free_score=f_s,
                 total_score=tot,
                 work_ineligible_reason=work_ineligible_reason.get(wid),
+                review_flag=st.review_flag,
             )
         )
 

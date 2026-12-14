@@ -11,14 +11,21 @@ where paid spend is tested) and never touch live production stories or logs.
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from bittensor_wallet import Keypair
 
 from twindream_subnet.canonical import sign_daily_log_payload, verify_signed_daily_log
-from twindream_subnet.dedup import build_story_fingerprint, detect_duplicate_worlds
+from twindream_subnet.checker_bridge import run_story_checker
+from twindream_subnet.dedup import (
+    analyze_duplicate_worlds,
+    build_story_fingerprint,
+    jaccard_basis_points,
+)
 from twindream_subnet.scoring import (
     PAID_REVENUE_CAP_PCT,
     SCALE,
@@ -157,69 +164,89 @@ def attack_2_sybil_free_player_swarm() -> AttackReport:
 
 
 def attack_3_reworded_skeleton_clone() -> AttackReport:
-    """Paraphrasing character/flag names & dialogue while keeping the same story graph is caught as a clone."""
-    original = {
-        "title": "The Lantern Oath",
-        "tagline": "A vow sealed under harbor fog.",
-        "synopsis": "Three nights to uncover who forged the harbor ledger.",
-        "config": {
-            "characters": [{"id": "elena"}, {"id": "marcus"}],
-            "chapters": [
-                {"number": 1, "isFinale": False, "requiredBeats": [{"goal": "Find key"}], "keyChoice": {"options": [1, 2]}},
-                {"number": 2, "isFinale": False, "requiredBeats": [{"goal": "Confront"}], "keyChoice": {"options": [1, 2]}},
-                {"number": 3, "isFinale": True, "requiredBeats": [{"goal": "Decide"}], "keyChoice": {"options": [1, 2]}},
-            ],
-            "events": [
-                {"chapterNumber": 1, "requireFlags": [], "setFlags": ["found_seal"], "statDeltas": {"elena": 1}},
-                {"chapterNumber": 2, "requireFlags": ["found_seal"], "setFlags": ["oath_kept"], "lockRouteToCharacterId": "elena"},
-            ],
-            "endings": [
-                {"rarity": "SSR", "category": "good", "terminal": True, "condition": {"requireFlags": ["oath_kept"], "minStats": {"elena": 2}}},
-                {"rarity": "R", "category": "bad", "terminal": True, "condition": {"forbidFlags": ["oath_kept"]}},
-            ],
+    """Paraphrasing character/flag names & wording + adding 1 irrelevant event on a real `.story.json` is caught."""
+    fixture_path = Path(__file__).resolve().parent.parent / "fixtures" / "sample_story.story.json"
+    original = json.loads(fixture_path.read_text(encoding="utf-8"))
+    chk = run_story_checker(original)
+    if not chk.ok:
+        return AttackReport(
+            name="3. Paraphrased Narrative-Skeleton Clone Attack (+ Irrelevant Event)",
+            passed=False,
+            summary=f"Fixture failed canonical TS story checker: {chk.errors}",
+        )
+
+    # Attacker renames character/flag/beat/event IDs, paraphrases prose so 5-gram drops below 70%,
+    # AND inserts 1 irrelevant dummy event into Chapter 1 to break exact skeleton hashing.
+    raw = json.dumps(original)
+    for old, new in [
+        ("Marcus Vance", "Julian Mercer-Hayes"),
+        ("marcus", "julian"),
+        ("Marcus", "Julian"),
+        ("Clara Mercer", "Evelyn Ward"),
+        ("clara", "evelyn"),
+        ("Clara", "Evelyn"),
+        ("North Pier", "South Quay"),
+        ("manifest", "waybill"),
+        ("Manifest", "Waybill"),
+        ("syndicate", "consortium"),
+        ("Syndicate", "Consortium"),
+        ("canister", "cylinder"),
+        ("Canister", "Cylinder"),
+        ("harbor", "estuary"),
+        ("Harbor", "Estuary"),
+        ("breakwater", "seawall"),
+        ("Breakwater", "Seawall"),
+        ("lighthouse", "watchtower"),
+        ("Lighthouse", "Watchtower"),
+        ("inspected_manifest", "checked_waybill"),
+        ("found_canister", "located_cylinder"),
+        ("pact_made", "vow_sealed"),
+        ("acted_alone", "went_solo"),
+        ("syndicate_exposed", "consortium_unmasked"),
+        ("ch1_stance", "night1_choice"),
+    ]:
+        raw = raw.replace(old, new)
+    reworded_clone = json.loads(raw)
+    reworded_clone["title"] = "The South Quay Watchtower Vow"
+    reworded_clone["tagline"] = "Three misty evenings to prove who altered the estuary waybill."
+    reworded_clone["config"]["chapters"][0]["events"].insert(
+        0,
+        {
+            "id": "ch1_irrelevant_gull",
+            "description": "Pause briefly to watch a white gull settle on the rain-slick railing.",
+            "setFlags": {"noticed_stray_gull": True},
+            "oneTime": True,
         },
-    }
-    # Attacker renames ALL characters, flags, titles, and prose but keeps identical graph topology
-    reworded_clone = {
-        "title": "Harbor Shadow Promise",
-        "tagline": "Completely different marketing copy.",
-        "synopsis": "Rewritten summary trying to evade naive text matching.",
-        "config": {
-            "characters": [{"id": "aria"}, {"id": "julian"}],
-            "chapters": [
-                {"number": 1, "isFinale": False, "requiredBeats": [{"goal": "Locate token"}], "keyChoice": {"options": ["a", "b"]}},
-                {"number": 2, "isFinale": False, "requiredBeats": [{"goal": "Interrogate"}], "keyChoice": {"options": ["a", "b"]}},
-                {"number": 3, "isFinale": True, "requiredBeats": [{"goal": "Choose fate"}], "keyChoice": {"options": ["a", "b"]}},
-            ],
-            "events": [
-                {"chapterNumber": 1, "requireFlags": [], "setFlags": ["got_badge"], "statDeltas": {"aria": 1}},
-                {"chapterNumber": 2, "requireFlags": ["got_badge"], "setFlags": ["vow_held"], "lockRouteToCharacterId": "aria"},
-            ],
-            "endings": [
-                {"rarity": "SSR", "category": "good", "terminal": True, "condition": {"requireFlags": ["vow_held"], "minStats": {"aria": 2}}},
-                {"rarity": "R", "category": "bad", "terminal": True, "condition": {"forbidFlags": ["vow_held"]}},
-            ],
-        },
-    }
+    )
+
     fp_orig = build_story_fingerprint("w_orig", original)
     fp_clone = build_story_fingerprint("w_clone", reworded_clone)
-    dups = detect_duplicate_worlds([fp_orig, fp_clone], priority_order=["w_orig", "w_clone"])
+    sim_5g = jaccard_basis_points(fp_orig.shingles, fp_clone.shingles)
+    sim_3g = jaccard_basis_points(fp_orig.short_shingles, fp_clone.short_shingles)
+    skel_sim = jaccard_basis_points(fp_orig.skeleton_features, fp_clone.skeleton_features)
+    dedup = analyze_duplicate_worlds([fp_orig, fp_clone], priority_order=["w_orig", "w_clone"])
 
     stories = {
         "w_orig": _mk_story("w_orig", "5Honest", qualified_chapters=3),
-        "w_clone": _mk_story("w_clone", "5Cloner", qualified_chapters=3, duplicate_reason=dups.get("w_clone")),
+        "w_clone": _mk_story(
+            "w_clone",
+            "5Cloner",
+            qualified_chapters=3,
+            duplicate_reason=dedup.duplicates.get("w_clone"),
+        ),
     }
     res = score_daily_log(_base_log(), stories, commitment_sha256="atk3")
     passed = (
-        fp_orig.skeleton_sha256 == fp_clone.skeleton_sha256
-        and "w_clone" in dups
+        sim_5g < 7000  # proves 5-gram alone did NOT catch it; structural + 3-gram caught it
+        and skel_sim >= 8500
+        and "w_clone" in dedup.duplicates
         and res.weights_u16 == {"5Honest": U16_MAX}
     )
     return AttackReport(
-        name="3. Paraphrased Narrative-Skeleton Clone Attack",
+        name="3. Paraphrased Narrative-Skeleton Clone Attack (+ Irrelevant Event)",
         passed=passed,
         summary=(
-            f"Renamed character/flag/text clone matched skeleton {fp_clone.skeleton_sha256[:12]}... -> "
+            f"Real-schema clone with renamed IDs + 1 dummy event (5g={sim_5g}bp < 7000, skel={skel_sim}bp, 3g={sim_3g}bp) -> "
             f"cloner weight={res.weights_u16.get('5Cloner', 0)}, honest={res.weights_u16.get('5Honest', 0)}."
         ),
     )
