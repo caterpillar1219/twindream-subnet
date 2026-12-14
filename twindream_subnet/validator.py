@@ -11,10 +11,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+try:
+    import certifi
+
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+except ImportError:
+    pass
 
 from .canonical import compute_payload_commitment, verify_signed_daily_log
 from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
