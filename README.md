@@ -5,7 +5,31 @@
 > **2026 Bittensor Global Hackathon · Track 1 — Build a Subnet**
 > Open-source validator, pure-integer 3-pool scoring engine, sr25519 log verification, narrative-skeleton clone detector, red-team audit suite, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
 >
-> **Live Public Beta:** [https://twindream.app](https://twindream.app) · **Live Subnet Dashboard:** [https://twindream.app/subnet](https://twindream.app/subnet)
+> **Live Public Beta:** [https://twindream.app](https://twindream.app) · **Live Subnet Ledger:** [https://twindream.app/subnet](https://twindream.app/subnet) · **Bittensor Testnet:** **`NetUID 717`**
+
+---
+
+## Live Testnet Deployment (`NetUID 717`)
+
+TwinDream Subnet is live on **Bittensor Testnet (`NetUID 717`)**, verified end-to-end against the live consumer platform (`https://twindream.app`):
+
+| On-Chain UID | Role | Hotkey (SS58) | On-Chain Extrinsics | Notes |
+| :---: | :--- | :--- | :--- | :--- |
+| **UID 0** | Subnet Owner | `5FNQGuJfZMZTtpVcVdPjgUFo2SUyFZ2iXH3VCiAy3SqQ43fQ` | `RegisterSubnet`: `8657803-0006`<br>`StartCall`: `8657807-0006` | Signs daily logs (`sr25519`); `is_official=true` benchmark (*After Leifeng Pagoda*) earns `0` emissions |
+| **UID 1** | Validator | `5CzTnvBVfG7W5B6bE7E8HhNThQFE7UwYLuJeCD8BAhLxYCsK` | `BurnedRegister`: `8657835-0008`<br>`AddStake (10 τ)`: `8657864-0007` | Fetches on-chain `owner_hotkey`, verifies stories & sets `uint16` weights |
+| **UID 2** | Testnet Demo Miner 1 (team-operated) | `5CPmnaHn9USb6purehUAd7EkHNCMHVsMjwbMQHV4XXEHMQxC` | `BurnedRegister`: `8657840-0008` | *Crimson Crown* (6 ch × 120% quality → `u16=46260`, 70.58%); reverted to official benchmark before mainnet |
+| **UID 3** | Testnet Demo Miner 2 (team-operated) | `5CV3mCeKvd7waLfmjhhxH7dZzyAGW2hY8aYaMhnXbmVHtaqL` | `BurnedRegister`: `8657844-0007` | *Dead Air on the Lantern* (3 ch × 100% quality → `u16=19275`, 29.41%); reverted to official benchmark before mainnet |
+
+**Verify live in 1 command (zero wallet required):**
+
+```bash
+twindream-validator \
+  --api-url https://twindream.app \
+  --network test \
+  --netuid 717
+```
+
+*(Reads `metagraph.owner_hotkey` directly from Bittensor Testnet NetUID 717, verifies today's sr25519 log from `https://twindream.app`, downloads all `.story.json` files pinned by SHA-256, runs the canonical TS story checker + dedup, and outputs bit-identical `uint16` weights summing to `65535`.)*
 
 ---
 
@@ -137,25 +161,23 @@ twindream-validator \
   --daily-emissions-alpha-micro 100000000
 ```
 
-### 3. Run Validator Against a Live TwinDream Server & Bittensor Testnet / Localnet
+### 3. Run Validator Against Live TwinDream & Bittensor Testnet (`NetUID 717`)
 
 ```bash
-# Dry-run (fetches daily log, verifies sr25519 signature against on-chain owner_hotkey,
-# downloads each external .story.json, runs Node story checker, prints uint16 weights)
+# Dry-run (fetches daily log from twindream.app, reads on-chain owner_hotkey from Testnet NetUID 717,
+# verifies sr25519 signature, downloads all .story.json files, runs Node checker + dedup, prints uint16 weights)
 twindream-validator \
-  --api-url https://your-twindream-host \
-  --date 2026-12-15 \
+  --api-url https://twindream.app \
   --network test \
-  --netuid <YOUR_TESTNET_NETUID>
+  --netuid 717
 
-# Submit exact uint16 weights on-chain (add --set-weights)
+# Submit exact uint16 weights on-chain (add --set-weights with a registered validator hotkey)
 twindream-validator \
-  --api-url https://your-twindream-host \
-  --date 2026-12-15 \
+  --api-url https://twindream.app \
   --network test \
-  --netuid <YOUR_TESTNET_NETUID> \
-  --wallet-name validator \
-  --wallet-hotkey default \
+  --netuid 717 \
+  --wallet-name twindream-test \
+  --wallet-hotkey validator \
   --set-weights
 ```
 
