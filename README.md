@@ -192,6 +192,8 @@ twindream-validator \
   --interval-seconds 2400
 ```
 
+> **24/7 Production / Testnet Deployment:** Run `--loop` on an always-on Linux VPS under `systemd` (`Restart=always`, `RestartSec=30`) or Docker (`restart: unless-stopped`) rather than a laptop. Copy **only** `coldkeypub.txt` (public address) and `hotkeys/<validator>` (`chmod 600`) to the server — **never** place the `coldkey` private key on the validator host.
+
 ### 4. Miner Commands
 
 ```bash
