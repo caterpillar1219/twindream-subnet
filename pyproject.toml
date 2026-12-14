@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "twindream-subnet"
+version = "0.1.0"
+description = "TwinDream Bittensor Creator Subnet — Open-Source Validator, Integer 3-Pool Scoring, and Story Checker"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "bittensor>=9.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+twindream-validator = "twindream_subnet.validator:main"
+twindream-miner = "twindream_subnet.miner:main"
+
+[tool.setuptools.packages.find]
+include = ["twindream_subnet*"]

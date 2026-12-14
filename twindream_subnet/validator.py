@@ -1,0 +1,414 @@
+"""TwinDream Bittensor Subnet Validator.
+
+Verifies the platform's daily sr25519-signed log against the on-chain subnet owner
+hotkey, independently re-runs the bundled TypeScript story checker (`node`) on every
+candidate `.story.json`, computes 100% pure-integer 3-pool scores and exact `uint16`
+weights, and optionally submits weights on-chain via Bittensor `SetWeights(raw_u16=True)`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from .canonical import verify_signed_daily_log
+from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
+from .scoring import (
+    MarketParams,
+    ScoringResult,
+    VerifiedStoryInfo,
+    normalize_to_u16_weights,
+    score_daily_log,
+)
+
+# Protocol version key encoded into on-chain set_weights extrinsics
+WEIGHTS_VERSION_KEY = 100
+
+
+def _http_get_json(url: str, timeout_sec: int = 30) -> dict[str, Any]:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "twindream-subnet-validator/0.1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        raw = resp.read().decode("utf-8")
+    return json.loads(raw)
+
+
+def _normalize_network(network: str) -> str:
+    n = network.strip().lower()
+    if n in ("testnet", "test"):
+        return "test"
+    if n in ("localnet", "local"):
+        return "local"
+    if n in ("mainnet", "finney"):
+        return "finney"
+    return network
+
+
+def verify_stories_for_log(
+    payload: dict[str, Any],
+    *,
+    api_url: str | None = None,
+    stories_dir: Path | None = None,
+    trust_fixture_chapters: bool = False,
+    checker_cli: Path = DEFAULT_CHECKER_CLI,
+) -> dict[str, VerifiedStoryInfo]:
+    """Independently verify every story in a daily log using the bundled TypeScript checker."""
+    verified: dict[str, VerifiedStoryInfo] = {}
+    base_url = (api_url or "").rstrip("/")
+
+    for entry in payload.get("stories") or []:
+        if not isinstance(entry, dict):
+            continue
+        wid = str(entry.get("world_id") or "").strip()
+        slug = str(entry.get("slug") or "").strip()
+        if not wid:
+            continue
+
+        is_official = bool(entry.get("is_official", False))
+        miner_hotkey = entry.get("miner_hotkey")
+        if isinstance(miner_hotkey, str):
+            miner_hotkey = miner_hotkey.strip() or None
+        else:
+            miner_hotkey = None
+
+        from_platform_draft = bool(entry.get("from_platform_draft", False))
+        approved_at = entry.get("approved_at")
+        quality_weight_pct = int(entry.get("quality_weight_pct") or 0)
+        log_has_art = bool(entry.get("has_required_art", False))
+
+        # Skip downloading/checking stories that can never earn emissions
+        if is_official or not miner_hotkey:
+            verified[wid] = VerifiedStoryInfo(
+                world_id=wid,
+                slug=slug,
+                miner_hotkey=miner_hotkey,
+                is_official=is_official,
+                from_platform_draft=from_platform_draft,
+                approved_at=approved_at,
+                quality_weight_pct=quality_weight_pct,
+                has_required_art=log_has_art,
+                checker_ok=False,
+                qualified_chapters=0,
+            )
+            continue
+
+        checker_ok = False
+        qualified_chapters = 0
+        checker_has_art = log_has_art
+
+        local_file: Path | None = None
+        if stories_dir is not None and slug:
+            candidate = stories_dir / f"{slug}.story.json"
+            if candidate.exists():
+                local_file = candidate
+
+        if local_file is not None:
+            chk = run_story_checker(local_file, checker_cli=checker_cli)
+            checker_ok = chk.ok
+            qualified_chapters = chk.qualified_chapters
+            checker_has_art = log_has_art and chk.has_required_art
+        elif base_url and entry.get("story_file_path"):
+            story_url = f"{base_url}{entry['story_file_path']}"
+            envelope = _http_get_json(story_url)
+            expected_hash = str(entry.get("content_hash") or "").strip().lower()
+            actual_hash = str(envelope.get("content_hash") or "").strip().lower()
+            if expected_hash and actual_hash and expected_hash != actual_hash:
+                checker_ok = False
+                qualified_chapters = 0
+            else:
+                story_payload = envelope.get("story") or envelope
+                chk = run_story_checker(story_payload, checker_cli=checker_cli)
+                checker_ok = chk.ok
+                qualified_chapters = chk.qualified_chapters
+                checker_has_art = log_has_art and chk.has_required_art
+        elif trust_fixture_chapters:
+            # Offline math-only reproducibility fixture mode
+            checker_ok = bool(entry.get("checker_ok", True))
+            qualified_chapters = int(entry.get("qualified_chapters") or 0)
+            checker_has_art = log_has_art
+        else:
+            raise RuntimeError(
+                f"Cannot verify story '{slug}' ({wid}): provide --api-url, --stories-dir, "
+                "or --trust-fixture-chapters for offline fixture scoring."
+            )
+
+        verified[wid] = VerifiedStoryInfo(
+            world_id=wid,
+            slug=slug,
+            miner_hotkey=miner_hotkey,
+            is_official=is_official,
+            from_platform_draft=from_platform_draft,
+            approved_at=approved_at,
+            quality_weight_pct=quality_weight_pct,
+            has_required_art=checker_has_art,
+            checker_ok=checker_ok,
+            qualified_chapters=qualified_chapters,
+        )
+
+    return verified
+
+
+def evaluate_signed_daily_log(
+    signed_doc: dict[str, Any],
+    *,
+    expected_owner_hotkey: str | None = None,
+    api_url: str | None = None,
+    stories_dir: Path | None = None,
+    trust_fixture_chapters: bool = False,
+    market: MarketParams | None = None,
+    checker_cli: Path = DEFAULT_CHECKER_CLI,
+) -> ScoringResult:
+    """Verify sr25519 signature + commitment, run story checker, and score in pure integer math."""
+    ok, detail = verify_signed_daily_log(
+        signed_doc, expected_owner_hotkey=expected_owner_hotkey
+    )
+    if not ok:
+        raise ValueError(f"Daily log verification failed: {detail}")
+
+    commitment_sha256 = detail
+    payload = signed_doc["payload"]
+    verified = verify_stories_for_log(
+        payload,
+        api_url=api_url,
+        stories_dir=stories_dir,
+        trust_fixture_chapters=trust_fixture_chapters,
+        checker_cli=checker_cli,
+    )
+    return score_daily_log(
+        payload=payload,
+        verified_stories=verified,
+        commitment_sha256=commitment_sha256,
+        market=market,
+    )
+
+
+def map_weights_to_uids(
+    raw_scores_by_hotkey: dict[str, int],
+    hotkey_to_uid: dict[str, int],
+) -> tuple[list[int], list[int], list[str]]:
+    """Map scored hotkeys to registered on-chain UIDs and re-normalize to exact uint16 sum=65535."""
+    registered_scores: dict[str, int] = {}
+    unregistered: list[str] = []
+
+    for hk in sorted(raw_scores_by_hotkey.keys()):
+        score = int(raw_scores_by_hotkey[hk])
+        if score <= 0:
+            continue
+        if hk in hotkey_to_uid:
+            registered_scores[hk] = score
+        else:
+            unregistered.append(hk)
+
+    u16_by_hk = normalize_to_u16_weights(registered_scores)
+    pairs = sorted(
+        ((hotkey_to_uid[hk], u16_by_hk[hk]) for hk in u16_by_hk),
+        key=lambda item: item[0],
+    )
+    uids = [uid for uid, _ in pairs]
+    weights = [w for _, w in pairs]
+    return uids, weights, unregistered
+
+
+async def _fetch_chain_context(
+    network: str, netuid: int
+) -> tuple[str, dict[str, int]]:
+    import bittensor as bt
+
+    async with bt.subtensor(_normalize_network(network)) as st:
+        mg = await bt.metagraph.fetch(st, netuid, commitments=False)
+        if mg is None:
+            raise RuntimeError(f"NetUID {netuid} not found on network '{network}'")
+        hotkey_to_uid = {n.hotkey: int(n.uid) for n in mg.neurons}
+        return str(mg.owner_hotkey), hotkey_to_uid
+
+
+async def _submit_weights_chain(
+    *,
+    network: str,
+    netuid: int,
+    wallet_name: str,
+    wallet_hotkey: str,
+    uids: list[int],
+    weights_u16: list[int],
+) -> Any:
+    import bittensor as bt
+
+    wallet = bt.Wallet(name=wallet_name, hotkey=wallet_hotkey)
+    intent = bt.SetWeights(
+        netuid=netuid,
+        uids=uids,
+        weights=weights_u16,
+        version_key=WEIGHTS_VERSION_KEY,
+        raw_u16=True,
+    )
+    async with bt.subtensor(_normalize_network(network)) as st:
+        return await st.execute(intent, wallet)
+
+
+def _format_result_dict(result: ScoringResult) -> dict[str, Any]:
+    return {
+        "log_date": result.log_date,
+        "network": result.network,
+        "commitment_sha256": result.commitment_sha256,
+        "weights_sha256": result.weights_sha256,
+        "is_simulated_paid_data": result.is_simulated_paid_data,
+        "pools_scaled_1e12": {
+            "e_paid": result.e_paid,
+            "e_work": result.e_work,
+            "e_free": result.e_free,
+        },
+        "totals": {
+            "paid_gems": result.total_paid_gems,
+            "work_points": result.total_work_points,
+            "free_points": result.total_free_points,
+        },
+        "weights_u16": result.weights_u16,
+        "weights_u16_sum": sum(result.weights_u16.values()),
+        "stories": [
+            {
+                "world_id": b.world_id,
+                "slug": b.slug,
+                "miner_hotkey": b.miner_hotkey,
+                "qualified_chapters": b.qualified_chapters,
+                "quality_weight_pct": b.quality_weight_pct,
+                "paid_gems": b.paid_gems,
+                "free_completions": b.free_completions,
+                "work_points": b.work_points,
+                "total_score": b.total_score,
+                "work_ineligible_reason": b.work_ineligible_reason,
+            }
+            for b in result.story_breakdowns
+        ],
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="twindream-validator",
+        description="TwinDream Bittensor Subnet Validator — sr25519 log verifier, TS story checker, and pure-integer weight setter.",
+    )
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--api-url", help="Base URL of TwinDream platform (e.g. https://twindream.app)")
+    source.add_argument("--offline-log", type=Path, help="Path to a signed daily log JSON file")
+
+    p.add_argument("--date", help="UTC date YYYY-MM-DD to fetch from --api-url (defaults to today UTC)")
+    p.add_argument("--stories-dir", type=Path, help="Optional local directory of <slug>.story.json files for offline checking")
+    p.add_argument(
+        "--trust-fixture-chapters",
+        action="store_true",
+        help="Offline fixture mode only: trust qualified_chapters in fixture JSON instead of invoking TS checker",
+    )
+    p.add_argument("--network", default="test", help="Bittensor network: test | local | finney | ws://...")
+    p.add_argument("--netuid", type=int, help="On-chain Bittensor subnet NetUID (required for --set-weights)")
+    p.add_argument("--owner-hotkey", help="Expected subnet owner SS58 hotkey (auto-queried from chain if --netuid is set)")
+    p.add_argument("--wallet-name", default="default", help="Bittensor validator wallet name")
+    p.add_argument("--wallet-hotkey", default="default", help="Bittensor validator hotkey name")
+    p.add_argument("--set-weights", action="store_true", help="Submit exact uint16 weights on-chain (off by default: dry-run)")
+    p.add_argument("--json", action="store_true", dest="json_output", help="Emit machine-readable JSON output")
+
+    # Optional integer-only Paid Pool conversion parameters (0 = Paid Pool rolls into Work Pool)
+    p.add_argument("--microusd-per-gem", type=int, default=10_000, help="Integer micro-USD per paid gem (default 10000 = $0.01)")
+    p.add_argument("--alpha-7d-microusd", type=int, default=0, help="7-day avg Alpha price in micro-USD (0 disables Paid Pool)")
+    p.add_argument("--alpha-spot-microusd", type=int, default=0, help="Spot Alpha price in micro-USD")
+    p.add_argument("--daily-emissions-alpha-micro", type=int, default=0, help="Daily miner Alpha emissions in micro-Alpha")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    expected_owner = args.owner_hotkey
+    hotkey_to_uid: dict[str, int] = {}
+
+    if args.netuid is not None and (args.set_weights or not expected_owner):
+        chain_owner, hotkey_to_uid = asyncio.run(
+            _fetch_chain_context(args.network, args.netuid)
+        )
+        if not expected_owner:
+            expected_owner = chain_owner
+
+    if args.offline_log is not None:
+        signed_doc = json.loads(args.offline_log.read_text(encoding="utf-8"))
+    else:
+        base = args.api_url.rstrip("/")
+        qs = f"?date={args.date}" if args.date else ""
+        signed_doc = _http_get_json(f"{base}/api/subnet/daily-log{qs}")
+
+    market = MarketParams(
+        microusd_per_paid_gem=args.microusd_per_gem,
+        alpha_price_7d_microusd=args.alpha_7d_microusd,
+        alpha_price_spot_microusd=args.alpha_spot_microusd,
+        daily_emissions_alpha_micro=args.daily_emissions_alpha_micro,
+    )
+
+    result = evaluate_signed_daily_log(
+        signed_doc,
+        expected_owner_hotkey=expected_owner,
+        api_url=args.api_url,
+        stories_dir=args.stories_dir,
+        trust_fixture_chapters=args.trust_fixture_chapters,
+        market=market,
+    )
+
+    out = _format_result_dict(result)
+
+    if args.set_weights:
+        if args.netuid is None:
+            raise SystemExit("--set-weights requires --netuid")
+        if not hotkey_to_uid:
+            _, hotkey_to_uid = asyncio.run(_fetch_chain_context(args.network, args.netuid))
+        uids, u16_weights, unregistered = map_weights_to_uids(
+            result.raw_scores_by_hotkey, hotkey_to_uid
+        )
+        if not uids:
+            raise SystemExit("No scored miner hotkeys are registered on the target NetUID.")
+        ext_res = asyncio.run(
+            _submit_weights_chain(
+                network=args.network,
+                netuid=args.netuid,
+                wallet_name=args.wallet_name,
+                wallet_hotkey=args.wallet_hotkey,
+                uids=uids,
+                weights_u16=u16_weights,
+            )
+        )
+        out["chain_submission"] = {
+            "network": args.network,
+            "netuid": args.netuid,
+            "uids": uids,
+            "weights_u16": u16_weights,
+            "unregistered_hotkeys": unregistered,
+            "result": str(ext_res),
+        }
+
+    if args.json_output:
+        print(json.dumps(out, indent=2, sort_keys=True))
+    else:
+        print(f"TwinDream Subnet Validator — {result.log_date} ({result.network})")
+        print(f"  sr25519 signature: VERIFIED (commitment={result.commitment_sha256[:16]}...)")
+        if result.is_simulated_paid_data:
+            print("  NOTE: Log is marked is_simulated_paid_data=true (test/demo fixture, not live revenue)")
+        print(f"  Weights SHA-256  : {result.weights_sha256}")
+        print(f"  Pools (1e12=100%): paid={result.e_paid} work={result.e_work} free={result.e_free}")
+        print(f"  Scored Hotkeys   : {len(result.weights_u16)} (sum u16={sum(result.weights_u16.values())})")
+        for hk, w in result.weights_u16.items():
+            pct_bp = (w * 10000) // 65535
+            print(f"    {hk} -> u16={w} ({pct_bp // 100}.{pct_bp % 100:02d}%)")
+        if not args.set_weights:
+            print("  Mode             : DRY-RUN (pass --set-weights --netuid <N> to submit on-chain)")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,135 @@
+{
+  "payload": {
+    "protocol": "twindream-daily-log-v1",
+    "network": "localnet",
+    "date": "2026-12-13",
+    "owner_hotkey": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+    "burn_rate_pct": 0,
+    "refund_window_days": 14,
+    "is_simulated_paid_data": true,
+    "stories": [
+      {
+        "world_id": "w_official_crimson",
+        "slug": "crimson-crown",
+        "title": "Crimson Crown: Debt of the Regent (Official Benchmark)",
+        "creator_handle": "twindream_originals",
+        "miner_hotkey": null,
+        "is_official": true,
+        "from_platform_draft": false,
+        "approved_at": "2026-12-01T00:00:00.000Z",
+        "quality_weight_pct": 0,
+        "quality_weight_rationale": "Official platform benchmark story \u2014 excluded from miner emissions.",
+        "quality_rubric": null,
+        "has_required_art": true,
+        "qualified_chapters": 6,
+        "content_hash": "official-benchmark",
+        "story_file_path": "/api/subnet/stories/crimson-crown"
+      },
+      {
+        "world_id": "w_demo_bob",
+        "slug": "midnight-clockmaker",
+        "title": "The Midnight Clockmaker (Demo Miner 1)",
+        "creator_handle": "demo_bob",
+        "miner_hotkey": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+        "is_official": false,
+        "from_platform_draft": false,
+        "approved_at": "2026-12-05T00:00:00.000Z",
+        "quality_weight_pct": 140,
+        "quality_weight_rationale": "Manual review: strong branching tension, 5 distinct endings, complete 4-expression sprite pack.",
+        "quality_rubric": {
+          "pacing": 140,
+          "character_voice": 145,
+          "branching": 135
+        },
+        "has_required_art": true,
+        "qualified_chapters": 5,
+        "content_hash": "fixture-bob",
+        "story_file_path": "/api/subnet/stories/midnight-clockmaker"
+      },
+      {
+        "world_id": "w_demo_charlie",
+        "slug": "velvet-cipher",
+        "title": "Velvet Cipher (Demo Miner 2)",
+        "creator_handle": "demo_charlie",
+        "miner_hotkey": "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y",
+        "is_official": false,
+        "from_platform_draft": false,
+        "approved_at": "2026-12-08T00:00:00.000Z",
+        "quality_weight_pct": 110,
+        "quality_weight_rationale": "Manual review: crisp 4-chapter thriller, all endings verified reachable.",
+        "quality_rubric": {
+          "pacing": 110,
+          "character_voice": 110,
+          "branching": 110
+        },
+        "has_required_art": true,
+        "qualified_chapters": 4,
+        "content_hash": "fixture-charlie",
+        "story_file_path": "/api/subnet/stories/velvet-cipher"
+      },
+      {
+        "world_id": "w_demo_dave_draft",
+        "slug": "platform-draft-excluded",
+        "title": "One-Click Draft (Excluded Example)",
+        "creator_handle": "demo_dave",
+        "miner_hotkey": "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy",
+        "is_official": false,
+        "from_platform_draft": true,
+        "approved_at": "2026-12-10T00:00:00.000Z",
+        "quality_weight_pct": 100,
+        "quality_weight_rationale": "Generated via platform one-click draft tool \u2014 0% work pool weight.",
+        "quality_rubric": null,
+        "has_required_art": true,
+        "qualified_chapters": 3,
+        "content_hash": "fixture-dave",
+        "story_file_path": "/api/subnet/stories/platform-draft-excluded"
+      }
+    ],
+    "play_records": [
+      {
+        "anon_player_id": "anon_player_01",
+        "world_id": "w_demo_bob",
+        "world_slug": "midnight-clockmaker",
+        "chapter_number": 1,
+        "turns_in_chapter": 14,
+        "completed_at": "2026-12-13T04:10:00.000Z",
+        "email_verified": true,
+        "account_age_hours": 120
+      },
+      {
+        "anon_player_id": "anon_player_02",
+        "world_id": "w_demo_charlie",
+        "world_slug": "velvet-cipher",
+        "chapter_number": 1,
+        "turns_in_chapter": 12,
+        "completed_at": "2026-12-13T06:20:00.000Z",
+        "email_verified": true,
+        "account_age_hours": 96
+      },
+      {
+        "anon_player_id": "sybil_bot_01",
+        "world_id": "w_demo_charlie",
+        "world_slug": "velvet-cipher",
+        "chapter_number": 1,
+        "turns_in_chapter": 4,
+        "completed_at": "2026-12-13T07:00:00.000Z",
+        "email_verified": false,
+        "account_age_hours": 2
+      }
+    ],
+    "paid_spend_records": [
+      {
+        "anon_payer_id": "sim_payer_01",
+        "world_id": "w_demo_bob",
+        "world_slug": "midnight-clockmaker",
+        "net_paid_gems": 500,
+        "spent_at": "2026-11-29T10:00:00.000Z",
+        "settled_date": "2026-12-13"
+      }
+    ]
+  },
+  "commitment_sha256": "8f13128fd0172d817993492456fc0d1867c77e69c41beeb2fedd76cd8f40c2e5",
+  "signing_message": "twindream:daily-log:v1:8f13128fd0172d817993492456fc0d1867c77e69c41beeb2fedd76cd8f40c2e5",
+  "signature_alg": "sr25519",
+  "signature_hex": "0xecb5c58cb84dcb2c633f3a3ed5eee0e47b8ee3be85b9008c5e5266f4c2b60e1e195e426e307914cd43d19fdd5c273f6e2a354bfd50f3fec9b204ddc0eb982187"
+}

@@ -1,0 +1,165 @@
+# TwinDream Bittensor Subnet (`twindream-subnet`)
+
+> **2026 Bittensor Global Hackathon · Track 1 — Build a Subnet**
+> Open-source validator, pure-integer 3-pool scoring engine, sr25519 log verification, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
+
+---
+
+## Pre-Existing Work Disclosure
+
+In accordance with the 2026 Bittensor Global Hackathon rules:
+
+- **Pre-existing (built prior to the hackathon, kept in a separate private consumer-app repository):** The TwinDream Next.js web application, AI visual-novel story engine, theater player UI, creator studio, story checker logic, and three flagship benchmark stories (*Crimson Crown*, *After Leifeng Pagoda*, *Dead Air on the Lantern*). Official flagship stories serve only as quality benchmarks and player acquisition and **never claim miner emissions**.
+- **Built during the hackathon (this repository + platform subnet endpoints):** The entire Bittensor creator subnet layer — sr25519 daily-log signing & hotkey-binding protocol, public `.story.json` & daily-log export APIs, standalone Node CLI bundle of the story checker invoked by Python validators, 100% pure-integer 3-pool scoring engine (`uint16` exact weights), validator & miner CLIs, cross-language Node↔Python sr25519 verification tests, and testnet/localnet deployment tooling.
+
+---
+
+## How the Subnet Works
+
+Miners are interactive-story creators who submit multi-chapter `.story.json` packages (with art packs) and bind a Bittensor **sr25519 hotkey** to their creator account. Validators independently verify each day's signed log, re-run the deterministic story checker on every candidate story, compute exact `uint16` weights using zero-float integer arithmetic, and submit weights on-chain (`SetWeights(..., raw_u16=True)`).
+
+```
+Platform (Subnet Owner Hotkey)
+  │  1. Publishes canonical daily log (stories, anonymized completions, settled paid spend)
+  │  2. Computes commitment_sha256 = SHA-256(canonical_json(payload))
+  │  3. Signs "twindream:daily-log:v1:<commitment_sha256>" with sr25519 owner hotkey
+  ▼
+Independent Validator (Python + Node Checker)
+  │  1. Reads on-chain `metagraph.owner_hotkey` for NetUID (no external PKI)
+  │  2. Recomputes SHA-256 over canonical JSON & verifies sr25519 signature
+  │  3. Downloads each external `.story.json` and runs `node checker/dist/cli.mjs`
+  │  4. Computes 100% pure-integer 3-pool scores -> exact uint16 weights (sum = 65535)
+  │  5. Submits `SetWeights(netuid, uids, weights_u16, raw_u16=True)` on-chain
+  ▼
+Bittensor Subtensor (Yuma Consensus -> Miner & Validator Emissions)
+```
+
+---
+
+## Cryptography & Verification Contract (`sr25519`)
+
+- **Direct Owner Hotkey Signing:** The platform signs every daily log with the subnet owner's Bittensor **sr25519 hotkey** (never a coldkey; separate hotkeys for testnet and mainnet). Validators fetch `metagraph.owner_hotkey` directly from chain and verify the signature — no out-of-band public-key registry is required.
+- **Canonical Commitment:** `payload` (which excludes `signature_hex`) is serialized as compact, recursively key-sorted UTF-8 JSON (`canonical_json`), hashed with SHA-256, and signed under the domain separator `twindream:daily-log:v1:<sha256_hex>`.
+- **Randomized Signatures Excluded from Hashing:** Because sr25519 signatures include randomness, `signature_hex` is never hashed into any commitment or weight calculation.
+- **Cross-Language Interoperability:** Tested directly between Node (`@polkadot/util-crypto`) and Python (`bittensor_wallet.Keypair`).
+
+---
+
+## Pure-Integer 3-Pool Scoring (`twindream_subnet/scoring.py`)
+
+Zero floating-point numbers are used anywhere in scoring so independent validators on any CPU/OS produce **bit-identical** `uint16` weight vectors summing to `65535` (Hamilton largest-remainder apportionment with lexicographic hotkey tie-breaking).
+
+$$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_i}{\sum w} + E_{\text{free}} \frac{f_i}{\sum f}$$
+
+| Pool | Per-Story Score | Pool Allocation | Anti-Gaming Controls |
+| :--- | :--- | :--- | :--- |
+| **Paid Pool** | Net paid gems spent on the story (settled after 14-day refund window) | Capped at **55%** of daily net external revenue converted to Alpha at `max(7d_avg, spot)` | 55% cap makes wash-trading strictly unprofitable ($1 spent ≤ $0.55 emissions); no payer-count multiplier |
+| **Work Pool** | `clamp(qualified_chapters, 3, 6) × clamp(quality_weight_pct, 0, 200)` for 30 days after approval | **80%** of remaining emissions (+ any empty/capped pool rollover) | Excludes official stories, one-click platform drafts, stories lacking cover + ≥3 sprites, `<3` valid chapters, and caps at **3 active stories per hotkey** |
+| **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | **20%** of remaining emissions | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 10`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
+
+- **Zero Routine Burn:** Official stories take `0` weight; active qualifying miners receive 100% of `65535` `uint16` weights.
+- **Empty Paid Pool Behavior:** Before live paid billing is enabled (e.g., during free beta/testnet), `paid_spend_records` is empty and the Paid Pool cleanly evaluates to `0`, rolling 100% into Work + Free pools. Any demo fixture containing simulated paid data MUST set `"is_simulated_paid_data": true`.
+
+---
+
+## Repository Layout
+
+```text
+twindream-subnet/
+├── twindream_subnet/
+│   ├── canonical.py         # Canonical JSON, SHA-256 commitment, sr25519 sign/verify
+│   ├── checker_bridge.py    # Subprocess bridge to bundled TypeScript story checker (`node`)
+│   ├── scoring.py           # 100% pure-integer 3-pool scoring -> exact uint16 weights
+│   ├── validator.py         # `twindream-validator` CLI (dry-run & on-chain SetWeights)
+│   └── miner.py             # `twindream-miner` CLI (`check` story, `sign-bind` hotkey)
+├── checker/                 # Canonical TypeScript story checker + esbuild standalone bundle
+│   ├── src/
+│   └── dist/cli.mjs
+├── fixtures/
+│   └── sample_daily_log.json # Signed localnet reproducibility fixture (clearly labeled simulated)
+└── tests/
+    ├── test_scoring.py
+    └── test_cross_lang_crypto.py
+```
+
+---
+
+## Quick Start
+
+### Prerequisites
+- Python `>= 3.11`
+- Node.js `>= 20` (used by the validator and miner CLI to execute the canonical TypeScript story checker)
+
+### Install
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Optional: rebuild the bundled TypeScript story checker (already built at checker/dist/cli.mjs)
+cd checker && npm install && npm run build && cd ..
+```
+
+### 1. Run the Test Suite
+
+```bash
+pytest -v
+```
+
+### 2. Reproducibility Check (Offline Signed Fixture)
+
+Run the validator twice on the signed localnet fixture (`fixtures/sample_daily_log.json`, explicitly marked `is_simulated_paid_data: true`) and confirm bit-identical `weights_sha256` and `uint16` weights:
+
+```bash
+twindream-validator \
+  --offline-log fixtures/sample_daily_log.json \
+  --trust-fixture-chapters \
+  --microusd-per-gem 10000 \
+  --alpha-7d-microusd 2000000 \
+  --alpha-spot-microusd 1800000 \
+  --daily-emissions-alpha-micro 100000000
+```
+
+### 3. Run Validator Against a Live TwinDream Server & Bittensor Testnet / Localnet
+
+```bash
+# Dry-run (fetches daily log, verifies sr25519 signature against on-chain owner_hotkey,
+# downloads each external .story.json, runs Node story checker, prints uint16 weights)
+twindream-validator \
+  --api-url https://your-twindream-host \
+  --date 2026-12-15 \
+  --network test \
+  --netuid <YOUR_TESTNET_NETUID>
+
+# Submit exact uint16 weights on-chain (add --set-weights)
+twindream-validator \
+  --api-url https://your-twindream-host \
+  --date 2026-12-15 \
+  --network test \
+  --netuid <YOUR_TESTNET_NETUID> \
+  --wallet-name validator \
+  --wallet-hotkey default \
+  --set-weights
+```
+
+### 4. Miner Commands
+
+```bash
+# Validate a local .story.json before submission (runs the exact validator checker)
+twindream-miner check ./my-story.story.json
+
+# Sign a creator hotkey-binding challenge using ONLY your Bittensor hotkey (coldkey never loaded)
+twindream-miner sign-bind \
+  --wallet-name miner \
+  --wallet-hotkey default \
+  --network testnet \
+  --handle your_creator_handle \
+  --nonce <NONCE_FROM_API>
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](./LICENSE).
