@@ -1,7 +1,11 @@
 # TwinDream Bittensor Subnet (`twindream-subnet`)
 
+[![TwinDream Subnet CI](https://github.com/caterpillar1219/twindream-subnet/actions/workflows/ci.yml/badge.svg)](https://github.com/caterpillar1219/twindream-subnet/actions/workflows/ci.yml)
+
 > **2026 Bittensor Global Hackathon · Track 1 — Build a Subnet**
-> Open-source validator, pure-integer 3-pool scoring engine, sr25519 log verification, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
+> Open-source validator, pure-integer 3-pool scoring engine, sr25519 log verification, narrative-skeleton clone detector, red-team audit suite, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
+>
+> **Live Public Beta:** [https://twindream.app](https://twindream.app) · **Live Subnet Dashboard:** [https://twindream.app/subnet](https://twindream.app/subnet)
 
 ---
 
@@ -69,16 +73,20 @@ twindream-subnet/
 ├── twindream_subnet/
 │   ├── canonical.py         # Canonical JSON, SHA-256 commitment, sr25519 sign/verify
 │   ├── checker_bridge.py    # Subprocess bridge to bundled TypeScript story checker (`node`)
+│   ├── dedup.py             # Deterministic narrative-skeleton & text-shingle clone detector
 │   ├── scoring.py           # 100% pure-integer 3-pool scoring -> exact uint16 weights
 │   ├── validator.py         # `twindream-validator` CLI (dry-run & on-chain SetWeights)
 │   └── miner.py             # `twindream-miner` CLI (`check` story, `sign-bind` hotkey)
 ├── checker/                 # Canonical TypeScript story checker + esbuild standalone bundle
 │   ├── src/
 │   └── dist/cli.mjs
+├── docs/
+│   └── ANTI_GAMING.md       # Trust boundaries & 7-attack red-team defense matrix
 ├── fixtures/
 │   └── sample_daily_log.json # Signed localnet reproducibility fixture (clearly labeled simulated)
 ├── scripts/
 │   ├── e2e_chain.py          # Unified localnet / testnet deploy, stake, score & SetWeights runner
+│   ├── redteam_audit.py      # 7-attack offline adversarial anti-gaming verification suite
 │   └── run_localnet_e2e.sh   # One-command Docker Subtensor localnet end-to-end verification
 └── tests/
     ├── test_scoring.py
@@ -104,11 +112,14 @@ pip install -e ".[dev]"
 cd checker && npm install && npm run build && cd ..
 ```
 
-### 1. Run the Test Suite
+### 1. Run the Test Suite & 7-Attack Red-Team Audit
 
 ```bash
 pytest -v
+python scripts/redteam_audit.py
 ```
+
+See [docs/ANTI_GAMING.md](./docs/ANTI_GAMING.md) for the full threat model and honest disclosure of trust boundaries (logs are tamper-evident and validators independently verify story files and recompute deterministic weights; unpaid player authenticity relies on platform anti-abuse logs and is bounded by the 20% Free Pool cap).
 
 ### 2. Reproducibility Check (Offline Signed Fixture)
 

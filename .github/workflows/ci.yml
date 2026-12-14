@@ -1,0 +1,62 @@
+name: TwinDream Subnet CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 20 (for canonical TypeScript story checker)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify bundled TypeScript story checker builds cleanly
+        run: |
+          cd checker
+          npm ci
+          npm run build
+
+      - name: Run pytest suite (pure-integer scoring, sr25519 crypto, dedup, red-team)
+        run: pytest -v
+
+      - name: Run 7-attack offline red-team anti-gaming audit
+        run: python scripts/redteam_audit.py
+
+      - name: Verify bit-identical offline validator reproducibility (2 independent runs)
+        run: |
+          OUT1=$(twindream-validator \
+            --offline-log fixtures/sample_daily_log.json \
+            --trust-fixture-chapters \
+            --microusd-per-gem 10000 \
+            --alpha-7d-microusd 2000000 \
+            --alpha-spot-microusd 1800000 \
+            --daily-emissions-alpha-micro 100000000 \
+            --json)
+          OUT2=$(twindream-validator \
+            --offline-log fixtures/sample_daily_log.json \
+            --trust-fixture-chapters \
+            --microusd-per-gem 10000 \
+            --alpha-7d-microusd 2000000 \
+            --alpha-spot-microusd 1800000 \
+            --daily-emissions-alpha-micro 100000000 \
+            --json)
+          test "$OUT1" = "$OUT2"
+          echo "Reproducibility check PASSED: bit-identical JSON and uint16 weight vectors."

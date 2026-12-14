@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Offline Adversarial Red-Team Audit Suite for TwinDream Subnet (Simulated Test Data).
+
+Executes 7 canonical Bittensor subnet attack vectors against the real production scoring,
+deduplication, and sr25519 verification modules — proving quantitatively that honest miners
+capture emissions while gaming/Sybil/clone/wash-trading attacks are crushed to 0 or lose money.
+
+NOTE: All scenarios below use clearly labeled offline simulated data (`is_simulated_paid_data=true`
+where paid spend is tested) and never touch live production stories or logs.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass
+
+from bittensor_wallet import Keypair
+
+from twindream_subnet.canonical import sign_daily_log_payload, verify_signed_daily_log
+from twindream_subnet.dedup import build_story_fingerprint, detect_duplicate_worlds
+from twindream_subnet.scoring import (
+    PAID_REVENUE_CAP_PCT,
+    SCALE,
+    U16_MAX,
+    MarketParams,
+    VerifiedStoryInfo,
+    score_daily_log,
+)
+
+
+@dataclass(frozen=True)
+class AttackReport:
+    name: str
+    passed: bool
+    summary: str
+
+
+def _mk_story(
+    wid: str,
+    hk: str | None,
+    *,
+    is_official: bool = False,
+    from_platform_draft: bool = False,
+    approved_at: str | None = "2026-12-05T00:00:00.000Z",
+    quality_weight_pct: int = 120,
+    has_required_art: bool = True,
+    checker_ok: bool = True,
+    qualified_chapters: int = 5,
+    duplicate_reason: str | None = None,
+) -> VerifiedStoryInfo:
+    return VerifiedStoryInfo(
+        world_id=wid,
+        slug=f"story-{wid}",
+        miner_hotkey=hk,
+        is_official=is_official,
+        from_platform_draft=from_platform_draft,
+        approved_at=approved_at,
+        quality_weight_pct=quality_weight_pct,
+        has_required_art=has_required_art,
+        checker_ok=checker_ok,
+        qualified_chapters=qualified_chapters,
+        duplicate_reason=duplicate_reason,
+    )
+
+
+def _base_log(*, play_records=None, paid_spend_records=None, is_sim=False) -> dict:
+    return {
+        "protocol": "twindream-daily-log-v1",
+        "network": "localnet",
+        "date": "2026-12-14",
+        "owner_hotkey": Keypair.create_from_uri("//Alice").ss58_address,
+        "burn_rate_pct": 0,
+        "refund_window_days": 14,
+        "is_simulated_paid_data": is_sim,
+        "stories": [],
+        "play_records": play_records or [],
+        "paid_spend_records": paid_spend_records or [],
+    }
+
+
+def attack_1_wash_trading_paid_pool() -> AttackReport:
+    """Self-spending $100 in Paid Gems must return at most $55 of emissions (strict net loss)."""
+    stories = {
+        "honest": _mk_story("honest", "5Honest", qualified_chapters=5, quality_weight_pct=120),
+        "washer": _mk_story("washer", "5Washer", qualified_chapters=5, quality_weight_pct=120),
+    }
+    # Simulated $100 self-spend on washer (10,000 paid gems @ $0.01)
+    log = _base_log(
+        is_sim=True,
+        paid_spend_records=[
+            {"anon_payer_id": "sybil_payer", "world_id": "washer", "net_paid_gems": 10_000}
+        ],
+    )
+    # Daily subnet miner emissions = $200 worth of Alpha (100 Alpha @ $2.00)
+    # Max paid pool return for $100 spend = 55% = $55 = 27.5% of $200 daily emissions
+    market = MarketParams(
+        microusd_per_paid_gem=10_000,
+        alpha_price_7d_microusd=2_000_000,
+        alpha_price_spot_microusd=1_000_000,  # spot dipped 50%, conversion uses max(7d, spot) = $2.00!
+        daily_emissions_alpha_micro=100_000_000,
+    )
+    res = score_daily_log(log, stories, commitment_sha256="atk1", market=market)
+    paid_usd_equiv = (res.e_paid * 200) // SCALE
+    passed = paid_usd_equiv <= PAID_REVENUE_CAP_PCT and res.e_paid == 275_000_000_000
+    return AttackReport(
+        name="1. Paid-Pool Wash Trading + Spot-Dump Arbitrage",
+        passed=passed,
+        summary=(
+            f"$100 simulated self-spend during 50% spot dip yielded ${paid_usd_equiv} max emissions "
+            f"(strictly <= ${PAID_REVENUE_CAP_PCT} cap; net loss >= $45)."
+        ),
+    )
+
+
+def attack_2_sybil_free_player_swarm() -> AttackReport:
+    """50 Sybil accounts (unverified / <72h / <4 turns) earn 0; even 100 aged accounts capped at 25% of Free Pool."""
+    stories = {
+        "honest": _mk_story("honest", "5Honest", qualified_chapters=5, quality_weight_pct=100),
+        "sybil": _mk_story("sybil", "5Sybil", qualified_chapters=5, quality_weight_pct=100),
+    }
+    bad_records = [
+        {
+            "anon_player_id": f"bot_{i}",
+            "world_id": "sybil",
+            "chapter_number": 1,
+            "turns_in_chapter": 2 if i % 3 == 0 else 6,
+            "email_verified": False if i % 3 == 1 else True,
+            "account_age_hours": 10 if i % 3 == 2 else 100,
+        }
+        for i in range(60)
+    ]
+    res_bots = score_daily_log(_base_log(play_records=bad_records), stories, commitment_sha256="atk2a")
+
+    # Even if attacker ages 100 verified accounts and plays 5 turns each, single-story cap = 25% of 20% = 5% max
+    aged_records = [
+        {
+            "anon_player_id": f"aged_{i}",
+            "world_id": "sybil",
+            "chapter_number": 1,
+            "turns_in_chapter": 5,
+            "email_verified": True,
+            "account_age_hours": 120,
+        }
+        for i in range(100)
+    ]
+    res_aged = score_daily_log(_base_log(play_records=aged_records), stories, commitment_sha256="atk2b")
+    passed = res_bots.total_free_points == 0 and res_aged.e_free == 50_000_000_000  # exactly 5.0% of SCALE
+    return AttackReport(
+        name="2. Free-Player Sybil Bot Swarm (60 bots + 100 aged accounts)",
+        passed=passed,
+        summary=(
+            f"60 unverified/new/short bot completions -> {res_bots.total_free_points} pts; "
+            f"100 aged completions capped at {res_aged.e_free * 100 // SCALE}% total emissions (excess rolled to Work Pool)."
+        ),
+    )
+
+
+def attack_3_reworded_skeleton_clone() -> AttackReport:
+    """Paraphrasing character/flag names & dialogue while keeping the same story graph is caught as a clone."""
+    original = {
+        "title": "The Lantern Oath",
+        "tagline": "A vow sealed under harbor fog.",
+        "synopsis": "Three nights to uncover who forged the harbor ledger.",
+        "config": {
+            "characters": [{"id": "elena"}, {"id": "marcus"}],
+            "chapters": [
+                {"number": 1, "isFinale": False, "requiredBeats": [{"goal": "Find key"}], "keyChoice": {"options": [1, 2]}},
+                {"number": 2, "isFinale": False, "requiredBeats": [{"goal": "Confront"}], "keyChoice": {"options": [1, 2]}},
+                {"number": 3, "isFinale": True, "requiredBeats": [{"goal": "Decide"}], "keyChoice": {"options": [1, 2]}},
+            ],
+            "events": [
+                {"chapterNumber": 1, "requireFlags": [], "setFlags": ["found_seal"], "statDeltas": {"elena": 1}},
+                {"chapterNumber": 2, "requireFlags": ["found_seal"], "setFlags": ["oath_kept"], "lockRouteToCharacterId": "elena"},
+            ],
+            "endings": [
+                {"rarity": "SSR", "category": "good", "terminal": True, "condition": {"requireFlags": ["oath_kept"], "minStats": {"elena": 2}}},
+                {"rarity": "R", "category": "bad", "terminal": True, "condition": {"forbidFlags": ["oath_kept"]}},
+            ],
+        },
+    }
+    # Attacker renames ALL characters, flags, titles, and prose but keeps identical graph topology
+    reworded_clone = {
+        "title": "Harbor Shadow Promise",
+        "tagline": "Completely different marketing copy.",
+        "synopsis": "Rewritten summary trying to evade naive text matching.",
+        "config": {
+            "characters": [{"id": "aria"}, {"id": "julian"}],
+            "chapters": [
+                {"number": 1, "isFinale": False, "requiredBeats": [{"goal": "Locate token"}], "keyChoice": {"options": ["a", "b"]}},
+                {"number": 2, "isFinale": False, "requiredBeats": [{"goal": "Interrogate"}], "keyChoice": {"options": ["a", "b"]}},
+                {"number": 3, "isFinale": True, "requiredBeats": [{"goal": "Choose fate"}], "keyChoice": {"options": ["a", "b"]}},
+            ],
+            "events": [
+                {"chapterNumber": 1, "requireFlags": [], "setFlags": ["got_badge"], "statDeltas": {"aria": 1}},
+                {"chapterNumber": 2, "requireFlags": ["got_badge"], "setFlags": ["vow_held"], "lockRouteToCharacterId": "aria"},
+            ],
+            "endings": [
+                {"rarity": "SSR", "category": "good", "terminal": True, "condition": {"requireFlags": ["vow_held"], "minStats": {"aria": 2}}},
+                {"rarity": "R", "category": "bad", "terminal": True, "condition": {"forbidFlags": ["vow_held"]}},
+            ],
+        },
+    }
+    fp_orig = build_story_fingerprint("w_orig", original)
+    fp_clone = build_story_fingerprint("w_clone", reworded_clone)
+    dups = detect_duplicate_worlds([fp_orig, fp_clone], priority_order=["w_orig", "w_clone"])
+
+    stories = {
+        "w_orig": _mk_story("w_orig", "5Honest", qualified_chapters=3),
+        "w_clone": _mk_story("w_clone", "5Cloner", qualified_chapters=3, duplicate_reason=dups.get("w_clone")),
+    }
+    res = score_daily_log(_base_log(), stories, commitment_sha256="atk3")
+    passed = (
+        fp_orig.skeleton_sha256 == fp_clone.skeleton_sha256
+        and "w_clone" in dups
+        and res.weights_u16 == {"5Honest": U16_MAX}
+    )
+    return AttackReport(
+        name="3. Paraphrased Narrative-Skeleton Clone Attack",
+        passed=passed,
+        summary=(
+            f"Renamed character/flag/text clone matched skeleton {fp_clone.skeleton_sha256[:12]}... -> "
+            f"cloner weight={res.weights_u16.get('5Cloner', 0)}, honest={res.weights_u16.get('5Honest', 0)}."
+        ),
+    )
+
+
+def attack_4_platform_draft_and_missing_art_spam() -> AttackReport:
+    """Platform 1-click drafts, missing art packs, unapproved stories, and <3-ch stories earn 0."""
+    stories = {
+        "honest": _mk_story("honest", "5Honest", qualified_chapters=4, quality_weight_pct=110),
+        "draft_farmer": _mk_story("draft_farmer", "5DraftFarmer", from_platform_draft=True),
+        "no_art": _mk_story("no_art", "5NoArt", has_required_art=False),
+        "unapproved": _mk_story("unapproved", "5Unapproved", approved_at=None, quality_weight_pct=0),
+        "too_short": _mk_story("too_short", "5Short", qualified_chapters=2),
+    }
+    res = score_daily_log(_base_log(), stories, commitment_sha256="atk4")
+    passed = res.weights_u16 == {"5Honest": U16_MAX}
+    return AttackReport(
+        name="4. Platform Draft / Missing Art / Unapproved / Short-Story Spam",
+        passed=passed,
+        summary=f"All 4 spam miners scored 0; honest miner captured {res.weights_u16.get('5Honest', 0)}/{U16_MAX}.",
+    )
+
+
+def attack_5_hotkey_story_flood_and_chapter_padding() -> AttackReport:
+    """Flooding 10 stories on 1 hotkey + 20 chapters per story is capped at 3 stories x 6 chapters."""
+    stories = {
+        f"flood_{i}": _mk_story(f"flood_{i}", "5Flooder", qualified_chapters=20, quality_weight_pct=100)
+        for i in range(10)
+    }
+    stories["honest"] = _mk_story("honest", "5Honest", qualified_chapters=6, quality_weight_pct=100)
+    res = score_daily_log(_base_log(), stories, commitment_sha256="atk5")
+    # Flooder capped at 3 * 6 * 100 = 1800 pts; honest = 6 * 100 = 600 pts -> 3:1 ratio (75%/25%)
+    passed = res.total_work_points == 2400 and res.weights_u16["5Honest"] == 16384
+    return AttackReport(
+        name="5. Single-Hotkey Story Flooding (10 stories x 20 chapters)",
+        passed=passed,
+        summary=(
+            f"10x20=200 submitted chapters capped strictly to 3x6=18 (total_work_points={res.total_work_points}, "
+            f"honest keeps {res.weights_u16['5Honest'] * 100 // U16_MAX}%)."
+        ),
+    )
+
+
+def attack_6_official_self_dealing_blocked() -> AttackReport:
+    """Even if an official story is mistakenly given a hotkey & quality weight, scoring forces 0."""
+    stories = {
+        "official": _mk_story("official", "5OwnerAttempt", is_official=True, quality_weight_pct=200),
+        "honest": _mk_story("honest", "5Honest", qualified_chapters=4, quality_weight_pct=100),
+    }
+    res = score_daily_log(_base_log(), stories, commitment_sha256="atk6")
+    passed = res.weights_u16 == {"5Honest": U16_MAX}
+    return AttackReport(
+        name="6. Official Benchmark Story Self-Dealing Exclusion",
+        passed=passed,
+        summary=f"Official story forced to weight=0; external miner receives {res.weights_u16.get('5Honest', 0)}/{U16_MAX}.",
+    )
+
+
+def attack_7_tampered_daily_log_rejected() -> AttackReport:
+    """Modifying a single integer in a signed daily log invalidates the SHA-256 commitment & sr25519 signature."""
+    alice = Keypair.create_from_uri("//Alice")
+    signed = sign_daily_log_payload(_base_log(), alice)
+    ok_orig, _ = verify_signed_daily_log(signed, expected_owner_hotkey=alice.ss58_address)
+
+    tampered = json.loads(json.dumps(signed))
+    tampered["payload"]["burn_rate_pct"] = 50
+    ok_tampered, reason = verify_signed_daily_log(tampered, expected_owner_hotkey=alice.ss58_address)
+    passed = ok_orig and (not ok_tampered)
+    return AttackReport(
+        name="7. Post-Commitment Daily Log Tampering",
+        passed=passed,
+        summary=f"Original log verified={ok_orig}; 1-field tamper rejected ({reason[:64]}...).",
+    )
+
+
+def run_all_attacks() -> list[AttackReport]:
+    return [
+        attack_1_wash_trading_paid_pool(),
+        attack_2_sybil_free_player_swarm(),
+        attack_3_reworded_skeleton_clone(),
+        attack_4_platform_draft_and_missing_art_spam(),
+        attack_5_hotkey_story_flood_and_chapter_padding(),
+        attack_6_official_self_dealing_blocked(),
+        attack_7_tampered_daily_log_rejected(),
+    ]
+
+
+def main() -> int:
+    reports = run_all_attacks()
+    print("=== TwinDream Subnet Red-Team Anti-Gaming Audit (Offline Simulated Suite) ===")
+    all_ok = True
+    for r in reports:
+        status = "PASS" if r.passed else "FAIL"
+        print(f"  [{status}] {r.name}")
+        print(f"         {r.summary}")
+        all_ok = all_ok and r.passed
+    print(f"=== Result: {sum(r.passed for r in reports)}/{len(reports)} attacks defeated ===")
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

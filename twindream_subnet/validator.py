@@ -18,6 +18,7 @@ from typing import Any
 
 from .canonical import compute_payload_commitment, verify_signed_daily_log
 from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
+from .dedup import StoryFingerprint, build_story_fingerprint, detect_duplicate_worlds
 from .scoring import (
     MarketParams,
     ScoringResult,
@@ -64,6 +65,8 @@ def verify_stories_for_log(
 ) -> dict[str, VerifiedStoryInfo]:
     """Independently verify every story in a daily log using the bundled TypeScript checker."""
     verified: dict[str, VerifiedStoryInfo] = {}
+    fingerprints: list[StoryFingerprint] = []
+    priority_entries: list[tuple[int, str, str]] = []
     base_url = (api_url or "").rstrip("/")
 
     for entry in payload.get("stories") or []:
@@ -126,6 +129,9 @@ def verify_stories_for_log(
                 checker_ok = chk.ok
                 qualified_chapters = chk.qualified_chapters
                 checker_has_art = log_has_art and chk.has_required_art
+                if chk.ok:
+                    fingerprints.append(build_story_fingerprint(wid, story_payload))
+                    priority_entries.append((0 if is_official else 1, str(approved_at or "9999"), wid))
         elif base_url and entry.get("story_file_path"):
             story_url = f"{base_url}{entry['story_file_path']}"
             envelope = _http_get_json(story_url)
@@ -141,6 +147,9 @@ def verify_stories_for_log(
                 checker_ok = chk.ok
                 qualified_chapters = chk.qualified_chapters
                 checker_has_art = log_has_art and chk.has_required_art
+                if chk.ok:
+                    fingerprints.append(build_story_fingerprint(wid, story_payload))
+                    priority_entries.append((0 if is_official else 1, str(approved_at or "9999"), wid))
         elif trust_fixture_chapters:
             # Offline math-only reproducibility fixture mode
             checker_ok = bool(entry.get("checker_ok", True))
@@ -164,6 +173,26 @@ def verify_stories_for_log(
             checker_ok=checker_ok,
             qualified_chapters=qualified_chapters,
         )
+
+    # Apply deterministic catalogue-wide clone/skeleton deduplication across verified stories
+    if fingerprints:
+        ordered_ids = [wid for _, _, wid in sorted(priority_entries)]
+        dup_map = detect_duplicate_worlds(fingerprints, priority_order=ordered_ids)
+        for dup_wid, dup_reason in dup_map.items():
+            prev = verified[dup_wid]
+            verified[dup_wid] = VerifiedStoryInfo(
+                world_id=prev.world_id,
+                slug=prev.slug,
+                miner_hotkey=prev.miner_hotkey,
+                is_official=prev.is_official,
+                from_platform_draft=prev.from_platform_draft,
+                approved_at=prev.approved_at,
+                quality_weight_pct=prev.quality_weight_pct,
+                has_required_art=prev.has_required_art,
+                checker_ok=prev.checker_ok,
+                qualified_chapters=prev.qualified_chapters,
+                duplicate_reason=dup_reason,
+            )
 
     return verified
 

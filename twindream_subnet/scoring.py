@@ -79,6 +79,7 @@ class VerifiedStoryInfo:
     has_required_art: bool
     checker_ok: bool
     qualified_chapters: int
+    duplicate_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -334,6 +335,8 @@ def score_daily_log(
         reason: str | None = None
         if st.from_platform_draft:
             reason = "platform_draft_excluded"
+        elif st.duplicate_reason:
+            reason = st.duplicate_reason
         elif not st.has_required_art:
             reason = "missing_required_art"
         elif _clamp_int(int(st.quality_weight_pct), 0, MAX_QUALITY_WEIGHT_PCT) <= 0:
