@@ -187,15 +187,18 @@ async def run_e2e(args: argparse.Namespace) -> int:
     else:
         if not args.wallet:
             raise SystemExit("Non-local networks require --wallet <wallet-name> (e.g. twindream-test).")
-        owner_w = bt.Wallet(name=args.wallet, hotkey=args.owner_hotkey_name)
-        validator_w = bt.Wallet(name=args.wallet, hotkey=args.validator_hotkey_name)
-        miner1_w = bt.Wallet(name=args.wallet, hotkey=args.miner1_hotkey_name)
-        miner2_w = bt.Wallet(name=args.wallet, hotkey=args.miner2_hotkey_name)
-        # Unlock coldkey ONCE and share across wallet handles for the same coldkey
-        ck = owner_w.coldkey
-        validator_w._coldkey = ck
-        miner1_w._coldkey = ck
-        miner2_w._coldkey = ck
+        raw_owner = bt.Wallet(name=args.wallet, hotkey=args.owner_hotkey_name)
+        raw_val = bt.Wallet(name=args.wallet, hotkey=args.validator_hotkey_name)
+        raw_m1 = bt.Wallet(name=args.wallet, hotkey=args.miner1_hotkey_name)
+        raw_m2 = bt.Wallet(name=args.wallet, hotkey=args.miner2_hotkey_name)
+        # Unlock coldkey ONCE before any RPC/MEV-shield timing window and wrap as KeyedWallet
+        # so st.execute() never re-prompts mid-transaction (which causes MEV-shield expiry).
+        ck = raw_owner.coldkey
+        ckpub = raw_owner.coldkeypub
+        owner_w = DevWallet(coldkey=ck, coldkeypub=ckpub, hotkey=raw_owner.hotkey)
+        validator_w = DevWallet(coldkey=ck, coldkeypub=ckpub, hotkey=raw_val.hotkey)
+        miner1_w = DevWallet(coldkey=ck, coldkeypub=ckpub, hotkey=raw_m1.hotkey)
+        miner2_w = DevWallet(coldkey=ck, coldkeypub=ckpub, hotkey=raw_m2.hotkey)
 
     print(f"=== TwinDream Bittensor Subnet E2E ({network}) ===")
     print(f"  Owner hotkey    : {owner_w.hotkey.ss58_address}")
@@ -231,9 +234,12 @@ async def run_e2e(args: argparse.Namespace) -> int:
             print(f"[1/6] Reusing existing NetUID = {netuid}")
 
         # 2. Activate subnet schedule FIRST (StartCall must precede BurnedRegister on v11 runtimes)
-        print(f"[2/6] Activating subnet schedule (StartCall) on NetUID {netuid}...")
-        start_res = await st.execute(bt.StartCall(netuid=netuid), owner_w)
-        print(f"      StartCall -> success={start_res.success} tx={start_res.extrinsic_id} err={start_res.error}")
+        if args.netuid is None:
+            print(f"[2/6] Activating subnet schedule (StartCall) on NetUID {netuid}...")
+            start_res = await st.execute(bt.StartCall(netuid=netuid), owner_w)
+            print(f"      StartCall -> success={start_res.success} tx={start_res.extrinsic_id} err={start_res.error}")
+        else:
+            print(f"[2/6] Skipping StartCall for existing NetUID {netuid} (already active).")
 
         # 3. Register validator + miner1 + miner2 hotkeys & stake validator
         mg = await bt.metagraph.fetch(st, netuid, commitments=False)
