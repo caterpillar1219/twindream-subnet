@@ -183,8 +183,11 @@ async def run_e2e(args: argparse.Namespace) -> int:
         validator_w = bt.Wallet(name=args.wallet, hotkey=args.validator_hotkey_name)
         miner1_w = bt.Wallet(name=args.wallet, hotkey=args.miner1_hotkey_name)
         miner2_w = bt.Wallet(name=args.wallet, hotkey=args.miner2_hotkey_name)
-        # Unlock coldkey once if password-protected (interactive prompt if needed)
-        _ = owner_w.coldkey
+        # Unlock coldkey ONCE and share across wallet handles for the same coldkey
+        ck = owner_w.coldkey
+        validator_w._coldkey = ck
+        miner1_w._coldkey = ck
+        miner2_w._coldkey = ck
 
     print(f"=== TwinDream Bittensor Subnet E2E ({network}) ===")
     print(f"  Owner hotkey    : {owner_w.hotkey.ss58_address}")
@@ -260,19 +263,29 @@ async def run_e2e(args: argparse.Namespace) -> int:
                 if not r.success:
                     raise RuntimeError(f"BurnedRegister({label}) failed: {r.error or r.message}")
 
-        stake_res = await st.execute(
-            bt.AddStake(
-                hotkey_ss58=validator_w.hotkey.ss58_address,
-                netuid=netuid,
-                amount_tao=args.validator_stake_tao,
-                slippage_protection=False,
-            ),
-            validator_w,
-            retries=2,
+        mg = await bt.metagraph.fetch(st, netuid, commitments=False)
+        existing_val = (
+            next((n for n in mg.neurons if n.hotkey == validator_w.hotkey.ss58_address), None)
+            if mg
+            else None
         )
-        print(f"      AddStake({args.validator_stake_tao} TAO) -> success={stake_res.success} tx={stake_res.extrinsic_id} err={stake_res.error}")
-        if not stake_res.success:
-            raise RuntimeError(f"AddStake failed: {stake_res.error or stake_res.message}")
+        existing_val_stake = float(existing_val.total_stake.tao) if existing_val is not None else 0.0
+        if args.validator_stake_tao > 0 and existing_val_stake < args.validator_stake_tao:
+            stake_res = await st.execute(
+                bt.AddStake(
+                    hotkey_ss58=validator_w.hotkey.ss58_address,
+                    netuid=netuid,
+                    amount_tao=args.validator_stake_tao,
+                    slippage_protection=False,
+                ),
+                validator_w,
+                retries=2,
+            )
+            print(f"      AddStake({args.validator_stake_tao} TAO) -> success={stake_res.success} tx={stake_res.extrinsic_id} err={stake_res.error}")
+            if not stake_res.success:
+                raise RuntimeError(f"AddStake failed: {stake_res.error or stake_res.message}")
+        else:
+            print(f"      Validator already staked ({existing_val_stake:.4f} TAO >= {args.validator_stake_tao} TAO); skipping AddStake")
 
         # Wait for an epoch step on fast-block localnet if validator doesn't have permit yet
         mg = await bt.metagraph.fetch(st, netuid, commitments=False)
