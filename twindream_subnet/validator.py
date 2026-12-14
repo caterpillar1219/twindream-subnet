@@ -455,7 +455,14 @@ def main(argv: list[str] | None = None) -> int:
         for hk, w in result.weights_u16.items():
             pct_bp = (w * 10000) // 65535
             print(f"    {hk} -> u16={w} ({pct_bp // 100}.{pct_bp % 100:02d}%)")
-        if not args.set_weights:
+        if args.set_weights:
+            cs = out.get("chain_submission", {})
+            print(
+                f"  Mode             : SUBMITTED ON-CHAIN (network={cs.get('network')} netuid={cs.get('netuid')} "
+                f"uids={cs.get('uids')} weights={cs.get('weights_u16')})"
+            )
+            print(f"  Chain Result     : {cs.get('result')}")
+        else:
             print("  Mode             : DRY-RUN (pass --set-weights --netuid <N> to submit on-chain)")
 
     return 0
