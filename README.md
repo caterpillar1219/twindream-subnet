@@ -16,7 +16,7 @@ TwinDream Subnet is live on **Bittensor Testnet (`NetUID 717`)**, verified end-t
 | On-Chain UID | Role | Hotkey (SS58) | On-Chain Extrinsics | Notes |
 | :---: | :--- | :--- | :--- | :--- |
 | **UID 0** | Subnet Owner | `5FNQGuJfZMZTtpVcVdPjgUFo2SUyFZ2iXH3VCiAy3SqQ43fQ` | `RegisterSubnet`: `8657803-0006`<br>`StartCall`: `8657807-0006` | Signs daily logs (`sr25519`); `is_official=true` benchmark (*After Leifeng Pagoda*) earns `0` emissions |
-| **UID 1** | Validator | `5CzTnvBVfG7W5B6bE7E8HhNThQFE7UwYLuJeCD8BAhLxYCsK` | `BurnedRegister`: `8657835-0008`<br>`AddStake (10 τ)`: `8657864-0007`<br>`SetWeights (CRv3)`: **`8658197-0009`** | `vpermit=True`; submitted `TimelockedWeightsCommitted` (`0x8bf52949...`, drand round `34814384`) for `UID 2=46260, UID 3=19275` |
+| **UID 1** | Validator | `5CzTnvBVfG7W5B6bE7E8HhNThQFE7UwYLuJeCD8BAhLxYCsK` | `BurnedRegister`: `8657835-0008`<br>`AddStake (10 τ)`: `8657864-0007`<br>`SetWeights (CRv3)`: **`8658197-0009`** | `vpermit=True`; CRv3 revealed on-chain `{2: 0.7059, 3: 0.2941}` (`UID 2=46260, UID 3=19275`) |
 | **UID 2** | Testnet Demo Miner 1 (team-operated) | `5CPmnaHn9USb6purehUAd7EkHNCMHVsMjwbMQHV4XXEHMQxC` | `BurnedRegister`: `8657840-0008` | *Crimson Crown* (6 ch × 120% quality → `u16=46260`, 70.58%); reverted to official benchmark before mainnet |
 | **UID 3** | Testnet Demo Miner 2 (team-operated) | `5CV3mCeKvd7waLfmjhhxH7dZzyAGW2hY8aYaMhnXbmVHtaqL` | `BurnedRegister`: `8657844-0007` | *Dead Air on the Lantern* (3 ch × 100% quality → `u16=19275`, 29.41%); reverted to official benchmark before mainnet |
 
@@ -171,7 +171,7 @@ twindream-validator \
   --network test \
   --netuid 717
 
-# Submit exact uint16 weights on-chain (add --set-weights with a registered validator hotkey)
+# Submit exact uint16 weights on-chain (one-shot)
 twindream-validator \
   --api-url https://twindream.app \
   --network test \
@@ -179,6 +179,17 @@ twindream-validator \
   --wallet-name twindream-test \
   --wallet-hotkey validator \
   --set-weights
+
+# Continuous daemon mode (refreshes weights every 40m to stay well within ActivityCutoff=5000 / 16.7h)
+twindream-validator \
+  --api-url https://twindream.app \
+  --network test \
+  --netuid 717 \
+  --wallet-name twindream-test \
+  --wallet-hotkey validator \
+  --set-weights \
+  --loop \
+  --interval-seconds 2400
 ```
 
 ### 4. Miner Commands

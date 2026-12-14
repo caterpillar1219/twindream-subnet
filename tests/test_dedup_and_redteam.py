@@ -357,3 +357,25 @@ def test_all_7_redteam_attacks_defeated():
     assert len(reports) == 7
     for r in reports:
         assert r.passed, f"Red-team attack failed: {r.name} — {r.summary}"
+
+
+def test_validator_continuous_loop_mode(capsys):
+    """Verify `--loop --max-iterations 2` executes deterministically and stays resilient."""
+    from twindream_subnet.validator import main as validator_main
+
+    fixture_log = REPO_ROOT / "fixtures" / "sample_daily_log.json"
+    rc = validator_main(
+        [
+            "--offline-log",
+            str(fixture_log),
+            "--trust-fixture-chapters",
+            "--loop",
+            "--interval-seconds",
+            "0",
+            "--max-iterations",
+            "2",
+        ]
+    )
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert captured.out.count("sr25519 signature: VERIFIED") == 2

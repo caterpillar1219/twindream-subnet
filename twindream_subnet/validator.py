@@ -13,7 +13,9 @@ import asyncio
 import json
 import os
 import sys
+import time
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -365,6 +367,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wallet-name", default="default", help="Bittensor validator wallet name")
     p.add_argument("--wallet-hotkey", default="default", help="Bittensor validator hotkey name")
     p.add_argument("--set-weights", action="store_true", help="Submit exact uint16 weights on-chain (off by default: dry-run)")
+    p.add_argument("--loop", action="store_true", help="Run continuously in daemon mode, refreshing weights every --interval-seconds")
+    p.add_argument(
+        "--interval-seconds",
+        type=int,
+        default=2400,
+        help="Sleep interval between --loop cycles in seconds (default: 2400 = 40m, safely > 20m rate limit and < 16.7h activity cutoff)",
+    )
+    p.add_argument(
+        "--max-iterations",
+        type=int,
+        default=0,
+        help="Optional maximum iterations in --loop mode (0 = run indefinitely)",
+    )
     p.add_argument("--json", action="store_true", dest="json_output", help="Emit machine-readable JSON output")
 
     # Optional integer-only Paid Pool conversion parameters (0 = Paid Pool rolls into Work Pool)
@@ -375,9 +390,8 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-
+def run_once(args: argparse.Namespace) -> dict[str, Any]:
+    """Execute one full verification (+ optional on-chain SetWeights) cycle."""
     expected_owner = args.owner_hotkey
     hotkey_to_uid: dict[str, int] = {}
 
@@ -443,27 +457,66 @@ def main(argv: list[str] | None = None) -> int:
         }
 
     if args.json_output:
-        print(json.dumps(out, indent=2, sort_keys=True))
+        print(json.dumps(out, indent=2, sort_keys=True), flush=True)
     else:
-        print(f"TwinDream Subnet Validator — {result.log_date} ({result.network})")
-        print(f"  sr25519 signature: VERIFIED (commitment={result.commitment_sha256[:16]}...)")
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        print(f"[{ts}] TwinDream Subnet Validator — {result.log_date} ({result.network})", flush=True)
+        print(f"  sr25519 signature: VERIFIED (commitment={result.commitment_sha256[:16]}...)", flush=True)
         if result.is_simulated_paid_data:
-            print("  NOTE: Log is marked is_simulated_paid_data=true (test/demo fixture, not live revenue)")
-        print(f"  Weights SHA-256  : {result.weights_sha256}")
-        print(f"  Pools (1e12=100%): paid={result.e_paid} work={result.e_work} free={result.e_free}")
-        print(f"  Scored Hotkeys   : {len(result.weights_u16)} (sum u16={sum(result.weights_u16.values())})")
+            print("  NOTE: Log is marked is_simulated_paid_data=true (test/demo fixture, not live revenue)", flush=True)
+        print(f"  Weights SHA-256  : {result.weights_sha256}", flush=True)
+        print(f"  Pools (1e12=100%): paid={result.e_paid} work={result.e_work} free={result.e_free}", flush=True)
+        print(f"  Scored Hotkeys   : {len(result.weights_u16)} (sum u16={sum(result.weights_u16.values())})", flush=True)
         for hk, w in result.weights_u16.items():
             pct_bp = (w * 10000) // 65535
-            print(f"    {hk} -> u16={w} ({pct_bp // 100}.{pct_bp % 100:02d}%)")
+            print(f"    {hk} -> u16={w} ({pct_bp // 100}.{pct_bp % 100:02d}%)", flush=True)
         if args.set_weights:
             cs = out.get("chain_submission", {})
             print(
                 f"  Mode             : SUBMITTED ON-CHAIN (network={cs.get('network')} netuid={cs.get('netuid')} "
-                f"uids={cs.get('uids')} weights={cs.get('weights_u16')})"
+                f"uids={cs.get('uids')} weights={cs.get('weights_u16')})",
+                flush=True,
             )
-            print(f"  Chain Result     : {cs.get('result')}")
+            print(f"  Chain Result     : {cs.get('result')}", flush=True)
         else:
-            print("  Mode             : DRY-RUN (pass --set-weights --netuid <N> to submit on-chain)")
+            print("  Mode             : DRY-RUN (pass --set-weights --netuid <N> to submit on-chain)", flush=True)
+
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    if not args.loop:
+        run_once(args)
+        return 0
+
+    interval = max(0, int(args.interval_seconds))
+    max_iters = max(0, int(args.max_iterations))
+    iteration = 0
+
+    try:
+        while True:
+            iteration += 1
+            try:
+                run_once(args)
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+                print(
+                    f"[{ts}] [WARN] Validator cycle #{iteration} failed ({type(exc).__name__}: {exc}); "
+                    f"will retry in {interval}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+
+            if max_iters > 0 and iteration >= max_iters:
+                break
+            if interval > 0:
+                time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\nValidator loop stopped cleanly by user.", flush=True)
 
     return 0
 
