@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .canonical import verify_signed_daily_log
+from .canonical import compute_payload_commitment, verify_signed_daily_log
 from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
 from .scoring import (
     MarketParams,
@@ -113,20 +113,30 @@ def verify_stories_for_log(
                 local_file = candidate
 
         if local_file is not None:
-            chk = run_story_checker(local_file, checker_cli=checker_cli)
-            checker_ok = chk.ok
-            qualified_chapters = chk.qualified_chapters
-            checker_has_art = log_has_art and chk.has_required_art
-        elif base_url and entry.get("story_file_path"):
-            story_url = f"{base_url}{entry['story_file_path']}"
-            envelope = _http_get_json(story_url)
+            story_payload = json.loads(local_file.read_text(encoding="utf-8"))
+            if isinstance(story_payload, dict) and isinstance(story_payload.get("story"), dict):
+                story_payload = story_payload["story"]
             expected_hash = str(entry.get("content_hash") or "").strip().lower()
-            actual_hash = str(envelope.get("content_hash") or "").strip().lower()
-            if expected_hash and actual_hash and expected_hash != actual_hash:
+            recomputed_hash = compute_payload_commitment(story_payload)
+            if expected_hash and expected_hash != recomputed_hash:
                 checker_ok = False
                 qualified_chapters = 0
             else:
-                story_payload = envelope.get("story") or envelope
+                chk = run_story_checker(story_payload, checker_cli=checker_cli)
+                checker_ok = chk.ok
+                qualified_chapters = chk.qualified_chapters
+                checker_has_art = log_has_art and chk.has_required_art
+        elif base_url and entry.get("story_file_path"):
+            story_url = f"{base_url}{entry['story_file_path']}"
+            envelope = _http_get_json(story_url)
+            story_payload = envelope.get("story") if isinstance(envelope.get("story"), dict) else envelope
+            expected_hash = str(entry.get("content_hash") or "").strip().lower()
+            # Always recompute SHA-256 locally over canonical JSON of the downloaded story — NEVER trust envelope['content_hash']
+            recomputed_hash = compute_payload_commitment(story_payload)
+            if expected_hash and expected_hash != recomputed_hash:
+                checker_ok = False
+                qualified_chapters = 0
+            else:
                 chk = run_story_checker(story_payload, checker_cli=checker_cli)
                 checker_ok = chk.ok
                 qualified_chapters = chk.qualified_chapters
@@ -249,7 +259,6 @@ async def _submit_weights_chain(
         uids=uids,
         weights=weights_u16,
         version_key=WEIGHTS_VERSION_KEY,
-        raw_u16=True,
     )
     async with bt.subtensor(_normalize_network(network)) as st:
         return await st.execute(intent, wallet)

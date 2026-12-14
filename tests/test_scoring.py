@@ -157,12 +157,12 @@ def test_free_pool_sybil_filters_dedup_and_25pct_single_story_cap():
         "w2": _story("w2", "5MinerB", qualified_chapters=4, quality_weight_pct=100),
     }
     play_records = [
-        # Valid completion on w1
+        # Valid completion on w1 (4-turn chapter passes normal pacing threshold)
         {
             "anon_player_id": "u1",
             "world_id": "w1",
             "chapter_number": 1,
-            "turns_in_chapter": 12,
+            "turns_in_chapter": 5,
             "email_verified": True,
             "account_age_hours": 100,
         },
@@ -171,7 +171,7 @@ def test_free_pool_sybil_filters_dedup_and_25pct_single_story_cap():
             "anon_player_id": "u1",
             "world_id": "w1",
             "chapter_number": 1,
-            "turns_in_chapter": 15,
+            "turns_in_chapter": 6,
             "email_verified": True,
             "account_age_hours": 100,
         },
@@ -180,7 +180,7 @@ def test_free_pool_sybil_filters_dedup_and_25pct_single_story_cap():
             "anon_player_id": "u2",
             "world_id": "w1",
             "chapter_number": 1,
-            "turns_in_chapter": 15,
+            "turns_in_chapter": 6,
             "email_verified": False,
             "account_age_hours": 200,
         },
@@ -189,16 +189,16 @@ def test_free_pool_sybil_filters_dedup_and_25pct_single_story_cap():
             "anon_player_id": "u3",
             "world_id": "w1",
             "chapter_number": 1,
-            "turns_in_chapter": 15,
+            "turns_in_chapter": 6,
             "email_verified": True,
             "account_age_hours": 71,
         },
-        # Fewer than 10 turns -> rejected
+        # Fewer than 4 turns -> rejected
         {
             "anon_player_id": "u4",
             "world_id": "w1",
             "chapter_number": 1,
-            "turns_in_chapter": 9,
+            "turns_in_chapter": 3,
             "email_verified": True,
             "account_age_hours": 100,
         },

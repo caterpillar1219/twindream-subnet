@@ -17,7 +17,7 @@ Rules enforced:
   checker passed with >=3 qualified chapters (capped at 6), within 30 days of approval,
   quality_weight_pct in [1, 200], and at most 3 active stories per miner hotkey.
 - Free-Player Pool sybil filters: email_verified=True, account_age_hours>=72,
-  turns_in_chapter>=10, unique (anon_player_id, world_id, chapter_number), single-story
+  turns_in_chapter>=4, unique (anon_player_id, world_id, chapter_number), single-story
   allocation capped at 25% of Free Pool base.
 - Zero routine miner burn: active miners receive exact `uint16` weights summing to 65535.
 """
@@ -47,7 +47,7 @@ WORK_WINDOW_DAYS = 30
 MAX_WORK_STORIES_PER_HOTKEY = 3
 
 SYBIL_MIN_ACCOUNT_AGE_HOURS = 72
-SYBIL_MIN_TURNS_IN_CHAPTER = 10
+SYBIL_MIN_TURNS_IN_CHAPTER = 4
 
 
 @dataclass(frozen=True)

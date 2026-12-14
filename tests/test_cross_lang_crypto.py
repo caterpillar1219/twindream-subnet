@@ -177,3 +177,49 @@ console.log(JSON.stringify({{ isValid: res.isValid }}));
     )
     verified_by_node = json.loads(proc2.stdout.strip())
     assert verified_by_node["isValid"] is True
+
+
+def test_validator_recomputes_story_content_hash_and_rejects_mismatch(tmp_path: Path):
+    """Validator MUST compute SHA-256(canonical_json(story)) itself and reject swapped files."""
+    from twindream_subnet.canonical import compute_payload_commitment
+    from twindream_subnet.validator import verify_stories_for_log
+
+    story_path = TWINDREAM_MAIN_REPO / "docs" / "examples" / "last-ferry.story.json"
+    if not story_path.exists():
+        pytest.skip("Example story not present")
+
+    story_obj = json.loads(story_path.read_text(encoding="utf-8"))
+    true_hash = compute_payload_commitment(story_obj)
+    bob_hk = Keypair.create_from_uri("//Bob").ss58_address
+
+    local_dir = tmp_path / "stories"
+    local_dir.mkdir()
+    (local_dir / "last-ferry.story.json").write_text(json.dumps(story_obj), encoding="utf-8")
+
+    # Matching self-computed hash -> checker runs and passes
+    payload_ok = {
+        "stories": [
+            {
+                "world_id": "w1",
+                "slug": "last-ferry",
+                "miner_hotkey": bob_hk,
+                "is_official": False,
+                "from_platform_draft": False,
+                "approved_at": "2026-12-10T00:00:00.000Z",
+                "quality_weight_pct": 100,
+                "has_required_art": False,
+                "content_hash": true_hash,
+                "story_file_path": "/api/subnet/stories/last-ferry",
+            }
+        ]
+    }
+    verified_ok = verify_stories_for_log(payload_ok, stories_dir=local_dir)
+    assert verified_ok["w1"].checker_ok is True
+    assert verified_ok["w1"].qualified_chapters == 2
+
+    # Tampered hash in signed log (or swapped story file on disk) -> rejected before scoring
+    payload_bad = json.loads(json.dumps(payload_ok))
+    payload_bad["stories"][0]["content_hash"] = "0" * 64
+    verified_bad = verify_stories_for_log(payload_bad, stories_dir=local_dir)
+    assert verified_bad["w1"].checker_ok is False
+    assert verified_bad["w1"].qualified_chapters == 0

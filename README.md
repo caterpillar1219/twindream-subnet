@@ -16,7 +16,7 @@ In accordance with the 2026 Bittensor Global Hackathon rules:
 
 ## How the Subnet Works
 
-Miners are interactive-story creators who submit multi-chapter `.story.json` packages (with art packs) and bind a Bittensor **sr25519 hotkey** to their creator account. Validators independently verify each day's signed log, re-run the deterministic story checker on every candidate story, compute exact `uint16` weights using zero-float integer arithmetic, and submit weights on-chain (`SetWeights(..., raw_u16=True)`).
+Miners are interactive-story creators who submit multi-chapter `.story.json` packages (with art packs) and bind a Bittensor **sr25519 hotkey** to their creator account. Validators independently verify each day's signed log, re-run the deterministic story checker on every candidate story, compute exact `uint16` weights using zero-float integer arithmetic, and submit weights on-chain (`SetWeights`).
 
 ```
 Platform (Subnet Owner Hotkey)
@@ -27,9 +27,9 @@ Platform (Subnet Owner Hotkey)
 Independent Validator (Python + Node Checker)
   │  1. Reads on-chain `metagraph.owner_hotkey` for NetUID (no external PKI)
   │  2. Recomputes SHA-256 over canonical JSON & verifies sr25519 signature
-  │  3. Downloads each external `.story.json` and runs `node checker/dist/cli.mjs`
+  │  3. Downloads each external `.story.json`, recomputes its SHA-256 locally, and runs `node checker/dist/cli.mjs`
   │  4. Computes 100% pure-integer 3-pool scores -> exact uint16 weights (sum = 65535)
-  │  5. Submits `SetWeights(netuid, uids, weights_u16, raw_u16=True)` on-chain
+  │  5. Submits `SetWeights(netuid, uids, weights_u16)` on-chain
   ▼
 Bittensor Subtensor (Yuma Consensus -> Miner & Validator Emissions)
 ```
@@ -55,7 +55,7 @@ $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_
 | :--- | :--- | :--- | :--- |
 | **Paid Pool** | Net paid gems spent on the story (settled after 14-day refund window) | Capped at **55%** of daily net external revenue converted to Alpha at `max(7d_avg, spot)` | 55% cap makes wash-trading strictly unprofitable ($1 spent ≤ $0.55 emissions); no payer-count multiplier |
 | **Work Pool** | `clamp(qualified_chapters, 3, 6) × clamp(quality_weight_pct, 0, 200)` for 30 days after approval | **80%** of remaining emissions (+ any empty/capped pool rollover) | Excludes official stories, one-click platform drafts, stories lacking cover + ≥3 sprites, `<3` valid chapters, and caps at **3 active stories per hotkey** |
-| **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | **20%** of remaining emissions | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 10`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
+| **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | **20%** of remaining emissions | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 4`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
 
 - **Zero Routine Burn:** Official stories take `0` weight; active qualifying miners receive 100% of `65535` `uint16` weights.
 - **Empty Paid Pool Behavior:** Before live paid billing is enabled (e.g., during free beta/testnet), `paid_spend_records` is empty and the Paid Pool cleanly evaluates to `0`, rolling 100% into Work + Free pools. Any demo fixture containing simulated paid data MUST set `"is_simulated_paid_data": true`.
@@ -77,6 +77,9 @@ twindream-subnet/
 │   └── dist/cli.mjs
 ├── fixtures/
 │   └── sample_daily_log.json # Signed localnet reproducibility fixture (clearly labeled simulated)
+├── scripts/
+│   ├── e2e_chain.py          # Unified localnet / testnet deploy, stake, score & SetWeights runner
+│   └── run_localnet_e2e.sh   # One-command Docker Subtensor localnet end-to-end verification
 └── tests/
     ├── test_scoring.py
     └── test_cross_lang_crypto.py
@@ -156,6 +159,23 @@ twindream-miner sign-bind \
   --network testnet \
   --handle your_creator_handle \
   --nonce <NONCE_FROM_API>
+```
+
+### 5. One-Command Localnet Docker End-to-End Test (and Testnet Deploy)
+
+Spins up a fresh fast-blocks Subtensor Docker node (`ghcr.io/raofoundation/subtensor-localnet:devnet`), registers a subnet, activates `StartCall`, registers validator + 2 demo miners, stakes the validator, verifies the sr25519 log against on-chain `owner_hotkey`, checks 2× bit-identical reproducibility, submits `SetWeights`, and reads back the landed weights from chain:
+
+```bash
+./scripts/run_localnet_e2e.sh
+```
+
+Once funded with testnet TAO, the exact same script deploys directly to Bittensor Testnet:
+
+```bash
+python scripts/e2e_chain.py \
+  --network test \
+  --wallet twindream-test \
+  --validator-stake-tao 10
 ```
 
 ---
