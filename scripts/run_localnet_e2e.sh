@@ -10,7 +10,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CONTAINER_NAME="twindream_localnet"
-IMAGE="${SUBTENSOR_LOCALNET_IMAGE:-ghcr.io/raofoundation/subtensor-localnet:devnet}"
+# Pin localnet Docker image to an immutable digest so demos never drift when `devnet` updates
+IMAGE="${SUBTENSOR_LOCALNET_IMAGE:-ghcr.io/raofoundation/subtensor-localnet@sha256:6199daa887c28a3fcbc6524ba4e34a714ab9c0c9e181d1da90eca97c2f27cd9e}"
 KEEP_CONTAINER=0
 
 if [[ "${1:-}" == "--keep" ]]; then

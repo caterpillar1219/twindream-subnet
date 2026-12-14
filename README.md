@@ -163,7 +163,7 @@ twindream-miner sign-bind \
 
 ### 5. One-Command Localnet Docker End-to-End Test (and Testnet Deploy)
 
-Spins up a fresh fast-blocks Subtensor Docker node (`ghcr.io/raofoundation/subtensor-localnet:devnet`), registers a subnet, activates `StartCall`, registers validator + 2 demo miners, stakes the validator, verifies the sr25519 log against on-chain `owner_hotkey`, checks 2× bit-identical reproducibility, submits `SetWeights`, and reads back the landed weights from chain:
+Spins up a fresh fast-blocks Subtensor Docker node pinned to an immutable digest (`ghcr.io/raofoundation/subtensor-localnet@sha256:6199daa887c28a3fcbc6524ba4e34a714ab9c0c9e181d1da90eca97c2f27cd9e`), registers a subnet, activates `StartCall`, registers validator + 2 demo miners, stakes the validator, verifies the sr25519 log against on-chain `owner_hotkey`, checks 2× bit-identical reproducibility, submits `SetWeights`, and reads back the landed weights from chain:
 
 ```bash
 ./scripts/run_localnet_e2e.sh

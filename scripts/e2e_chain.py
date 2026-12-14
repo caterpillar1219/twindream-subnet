@@ -237,24 +237,28 @@ async def run_e2e(args: argparse.Namespace) -> int:
             if hk in existing_hks:
                 print(f"      {label} ({hk[:10]}...) already registered")
                 continue
-            last_err = None
-            for attempt in range(1, 5):
-                r = await st.execute(bt.BurnedRegister(netuid=netuid, hotkey_ss58=hk), w)
-                print(
-                    f"      BurnedRegister({label}, try {attempt}) -> success={r.success} tx={r.extrinsic_id} err={r.error}"
+            if network == "local":
+                # On 0.25s fast-block localnet, MEV Shield rotates NextKey every 0.25s and frequently
+                # expires inner extrinsics before inclusion. Submit unshielded burned_register directly
+                # on localnet for 100% deterministic demos; testnet/mainnet uses shielded BurnedRegister.
+                call = await st.compose(
+                    bt.calls.SubtensorModule.burned_register(netuid=netuid, hotkey=hk)
                 )
-                if r.success:
-                    last_err = None
-                    break
-                last_err = r.error or r.message
-                # Refresh metagraph in case it landed right at era edge
-                mg_chk = await bt.metagraph.fetch(st, netuid, commitments=False)
-                if mg_chk and any(n.hotkey == hk for n in mg_chk.neurons):
-                    last_err = None
-                    break
-                await asyncio.sleep(1.0)
-            if last_err is not None:
-                raise RuntimeError(f"BurnedRegister({label}) failed after retries: {last_err}")
+                r = await st._substrate.submit(
+                    call, w.coldkey, wait_for_inclusion=True, wait_for_finalization=True
+                )
+                print(
+                    f"      BurnedRegister({label}, local-unshielded) -> success={r.success} tx={r.extrinsic_id} err={r.error}"
+                )
+                if not r.success:
+                    raise RuntimeError(f"BurnedRegister({label}) failed: {r.error or r.message}")
+            else:
+                r = await st.execute(bt.BurnedRegister(netuid=netuid, hotkey_ss58=hk), w, retries=2)
+                print(
+                    f"      BurnedRegister({label}) -> success={r.success} tx={r.extrinsic_id} err={r.error}"
+                )
+                if not r.success:
+                    raise RuntimeError(f"BurnedRegister({label}) failed: {r.error or r.message}")
 
         stake_res = await st.execute(
             bt.AddStake(
