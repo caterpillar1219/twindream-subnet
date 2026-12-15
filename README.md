@@ -56,7 +56,7 @@ Independent Validator (Python + Node Checker + Rubric v2 Quality Judge)
   │  1. Reads on-chain `metagraph.owner_hotkey` for NetUID (no external PKI)
   │  2. Recomputes SHA-256 over canonical JSON & verifies sr25519 signature (bit-identical)
   │  3. Downloads every `.story.json` (including official benchmarks for dedup), recomputes SHA-256 locally, and runs `node checker/dist/cli.mjs` (bit-identical)
-  │  4. Evaluates eligible stories against Rubric v2 (testnet calibrated on AGY `claude-opus-5-5-high`; mainnet planned on Chutes SN64 open-weights model; temp=0, 3-run median, 0/50/100/150/200% buckets)
+  │  4. Evaluates eligible stories against Rubric v2 (testnet calibrated on AGY `claude-opus-5-5-high`; mainnet planned on Chutes SN64 open-weights model; temp=0, 3-run median, linear 0..200% weight)
   │  5. Computes 100% pure-integer 3-pool scores -> exact uint16 weights (sum = 65535)
   │  6. Submits `SetWeights(netuid, uids, weights_u16)` on-chain
   ▼
@@ -76,14 +76,14 @@ Bittensor Subtensor (Yuma Consensus -> Miner & Validator Emissions)
 
 ## Pure-Integer 3-Pool Scoring (`twindream_subnet/scoring.py`, `SCORING_VERSION = 3`)
 
-Signature verification, story-file hashing, playability checking, catalogue deduplication, and all 3-pool arithmetic are **100% deterministic and zero-float**, producing bit-identical `uint16` weight vectors summing to `65535` (Hamilton largest-remainder apportionment with lexicographic hotkey tie-breaking) for any given verified story set. Work-Pool quality weights are evaluated independently by each validator via `twindream_subnet/quality_judge.py` against **Rubric v2**; minor LLM variance across validators is minimized by using a fixed calibrated model, `temperature = 0`, 3-run per-item medians, and 5 coarse weight buckets, and any remaining difference is resolved by **Bittensor Yuma Consensus**.
+Signature verification, story-file hashing, playability checking, catalogue deduplication, and all 3-pool arithmetic are **100% deterministic and zero-float**, producing bit-identical `uint16` weight vectors summing to `65535` (Hamilton largest-remainder apportionment with lexicographic hotkey tie-breaking) for any given verified story set. Work-Pool quality weights are evaluated independently by each validator via `twindream_subnet/quality_judge.py` against **Rubric v2**; minor LLM variance across validators is minimized by using a fixed calibrated model, `temperature = 0`, 3-run per-item medians, and smooth pure-integer linear mapping (`((total_score - 5) * 200) // 15`, `0%..200%`, ~13% per point with no steep bucket cliffs), and any remaining difference is resolved by **Bittensor Yuma Consensus**.
 
 $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_i}{\sum w} + E_{\text{free}} \frac{f_i}{\sum f}$$
 
 | Pool | Per-Story Score | Pool Allocation | Anti-Gaming Controls |
 | :--- | :--- | :--- | :--- |
 | **Paid Pool** | Net paid gems spent on the story (next-day `00:05 UTC` `T+1` settlement in pre-mainnet paid design) | Capped at **45%** (`= creator share S`) of daily net revenue from emission-taking stories converted to Alpha at `max(7d_avg, spot)`, capped at 100% of daily miner emissions (no carry-over; any shortfall vs. 45% is topped up by the platform with market-bought Alpha to coldkey, or optional USDT) | Fixed 45% creator payout makes external wash-trading strictly unprofitable ($1 spent returns ≤ $0.45, net loss ≥ 55%); 3DS + non-refundable ToS + 1:1 clawback + `<= 20%` per card fingerprint; market-buy tx hashes published in daily log |
-| **Work Pool** | `(6 + min(qualified_chapters, 6) - 3) × clamp(quality_weight_pct, 0, 200)` for 30 days after approval (`<3` ch = `0`; `3` ch = `6×`, `6+` ch = `9×`, i.e. `+50%`), where `quality_weight_pct` is evaluated independently by the validator (`0/50/100/150/200%`) | `work_bp = 10000 - free_bp` (**80% → 60%** of remaining emissions, + any empty/capped pool rollover) | Excludes official stories, unbound stories, one-click platform drafts, stories lacking cover + ≥3 sprites, `<3` valid chapters, prompt-injected stories (`judge_injection` → `0%`), and caps at **5 active Work-Pool stories per hotkey** (top 5 by score) |
+| **Work Pool** | `(6 + min(qualified_chapters, 6) - 3) × clamp(quality_weight_pct, 0, 200)` for 30 days after approval (`<3` ch = `0`; `3` ch = `6×`, `6+` ch = `9×`, i.e. `+50%`), where `quality_weight_pct` is evaluated independently by the validator (`0..200%` linear from Rubric v2) | `work_bp = 10000 - free_bp` (**80% → 60%** of remaining emissions, + any empty/capped pool rollover) | Excludes official stories, unbound stories, one-click platform drafts, stories lacking cover + ≥3 sprites, `<3` valid chapters, prompt-injected stories (`judge_injection` → `0%`), and caps at **5 active Work-Pool stories per hotkey** (top 5 by score) |
 | **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | `free_bp = 2000 + (2000 × min(C, 500)) // 500` (**20% → 40%** of remaining emissions, `N_TARGET = 500`) | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 4`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
 
 - **Scoring Changelog:**
@@ -141,20 +141,18 @@ General calibration rule: Score 2 means "a competent, ordinary work—most norma
    - 3: Distinct, atmospheric writing grounded in domain-specific sensory detail, sharp dialogue subtext, and fresh execution of genre conventions.
    - 4: Rare professional craft (requires concrete evidence): exceptional literary specificity across all sampled chapters—arresting recurring physical motifs, sharp spoken subtext where what characters withhold hits harder than exposition, and zero stock phrasing.
 
-Score-to-weight mapping:
-- 0–5   -> 0%
-- 6–9   -> 50%
-- 10–13 -> 100%
-- 14–17 -> 150%
-- 18–20 -> 200%
+Score-to-weight mapping (pure-integer linear interpolation, 0%..200%):
+- total_score <= 5 : 0%
+- total_score > 5  : ((total_score - 5) * 200) // 15
+  (e.g., 5 -> 0%, 7 -> 26%, 10 -> 66%, 12 -> 93%, 14 -> 120%, 17 -> 160%, 20 -> 200%)
 ```
 
 3. **Judge Model Calibration & Mainnet Chutes Migration:**
-   - **Testnet calibrated model:** **`claude-opus-5-5-high`** on **AGY** (via local OpenAI-compatible bridge), calibrated against a 4-tier benchmark set (one-click draft `5/20 -> 0%`, lightly human-edited draft `7/20 -> 50%`, *Dead Air on the Lantern* `12/20 -> 100%`, *Crimson Crown* `14/20 -> 150%`).
+   - **Testnet calibrated model:** **`claude-opus-5-5-high`** on **AGY** (via local OpenAI-compatible bridge), calibrated against a 4-tier benchmark set (one-click draft `5/20 -> 0%`, lightly human-edited draft `7/20 -> 26%`, *Dead Air on the Lantern* `>= 12/20`, *Crimson Crown* `14/20 -> 120%`).
    - **Mainnet planned model:** Migrate to a fixed open-weights model on **Bittensor Chutes (`SN64`, `https://llm.chutes.ai/v1`)** (such as `deepseek-ai/DeepSeek-V3-0324`, configurable via `JUDGE_BASE_URL`, `JUDGE_API_KEY`, `JUDGE_MODEL`) so validators consume decentralized Bittensor inference directly.
    - **Pre-Mainnet / Model-Switch Launch Checklist Requirement:**
      - [ ] **Mandatory re-calibration before switching judge models:** Before changing the canonical judge model (including migrating from AGY `claude-opus-5-5-high` to an open-weights model on Chutes `SN64`), re-run the 4-story calibration set (`3` runs per story) on the new model and verify all pass criteria (`one-click draft <= 50%`, `lightly edited draft strictly > raw draft`, and `the two flagship stories not both 20/20`).
-   - **Variance reduction:** Each story is evaluated **3 times at `temperature = 0`** with concrete evidence required before each integer score, taking the **per-item integer median** before summing (`0..20`) into the 5 coarse weight buckets (`0% / 50% / 100% / 150% / 200%`).
+   - **Variance reduction:** Each story is evaluated **3 times at `temperature = 0`** with concrete evidence required before each integer score, taking the **per-item integer median** before mapping `total_score` (`0..20`) linearly via `max(0, ((total_score - 5) * 200) // 15)` (`0%..200%`, eliminating 50% step cliffs so a 1-point difference shifts weight by only ~13%).
 4. **Prompt-Injection Defense, Caching & Non-Zeroing Fallback:**
    - **Pre-LLM injection rule check:** All string fields in `.story.json` are scanned before calling the model for English or Chinese meta-instructions targeting the judge (e.g., `"ignore previous instructions"`, `"rate this story"`, `"give full marks"`, `"请给满分"`, `"忽略以上所有指令"`). Matches immediately receive `0%` weight and `review_flag: judge_injection` without invoking the LLM. Inside the prompt, story content is isolated inside `<UNTRUSTED_STORY_DATA>` tags.
    - **Local disk cache:** Results are cached locally by `(content_hash, rubric_version, model_name)` (default `~/.cache/twindream-subnet/quality_judge_cache.json`, override via `JUDGE_CACHE_PATH` or `--judge-cache`), so unchanged stories are never re-billed across validator loop cycles.

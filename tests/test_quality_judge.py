@@ -121,7 +121,7 @@ def test_three_run_per_dimension_integer_median(tmp_path: Path):
     #   weight_of_choices    : (1, 3, 2) -> median 2 (run2)
     #   endings              : (3, 3, 0) -> median 3 (run0)
     #   prose_and_originality: (2, 4, 2) -> median 2 (run0)
-    # Sum of medians = 3 + 4 + 2 + 3 + 2 = 14 -> 150% bucket!
+    # Sum of medians = 3 + 4 + 2 + 3 + 2 = 14 -> ((14 - 5) * 200) // 15 = 120%
     client = FakeJudgeClient(
         [
             _json_reply((2, 4, 1, 3, 2), tag="r0"),
@@ -137,7 +137,7 @@ def test_three_run_per_dimension_integer_median(tmp_path: Path):
     assert client.calls == 3
     assert res.quality_source == "judge"
     assert res.total_score == 14
-    assert res.quality_weight_pct == 150
+    assert res.quality_weight_pct == 120
     assert res.review_flag is None
     assert res.dimensions is not None
     assert [res.dimensions[k].score for k in DIMENSION_KEYS] == [3, 4, 2, 3, 2]
@@ -145,17 +145,24 @@ def test_three_run_per_dimension_integer_median(tmp_path: Path):
     assert "r0" in res.dimensions["characters"].rationale
 
 
-def test_score_to_quality_weight_bucket_boundaries():
+def test_score_to_quality_weight_linear_mapping_and_bounds():
     expected = {
         0: 0,
+        4: 0,
         5: 0,
-        6: 50,
-        9: 50,
-        10: 100,
-        13: 100,
-        14: 150,
-        17: 150,
-        18: 200,
+        6: 13,
+        7: 26,
+        8: 40,
+        9: 53,
+        10: 66,
+        11: 80,
+        12: 93,
+        13: 106,
+        14: 120,
+        15: 133,
+        17: 160,
+        18: 173,
+        19: 186,
         20: 200,
     }
     for total, weight in expected.items():
@@ -210,7 +217,7 @@ def test_local_cache_hit_skips_llm_until_hash_or_model_changes(tmp_path: Path):
     assert client1.calls == 3
     assert first.quality_source == "judge"
     assert first.total_score == 15
-    assert first.quality_weight_pct == 150
+    assert first.quality_weight_pct == 133
 
     # Second call with same (content_hash, rubric_version, model_name) hits disk cache (0 LLM calls)
     failing_client = FakeJudgeClient([RuntimeError("Should not be called")], model="model-A")
@@ -223,7 +230,7 @@ def test_local_cache_hit_skips_llm_until_hash_or_model_changes(tmp_path: Path):
     )
     assert failing_client.calls == 0
     assert second.quality_source == "judge_cache"
-    assert second.quality_weight_pct == 150
+    assert second.quality_weight_pct == 133
     assert second.total_score == 15
 
     # Different rubric_version misses exact cache and calls LLM
@@ -238,7 +245,7 @@ def test_local_cache_hit_skips_llm_until_hash_or_model_changes(tmp_path: Path):
     )
     assert client_v2.calls == 3
     assert third.total_score == 10
-    assert third.quality_weight_pct == 100
+    assert third.quality_weight_pct == 66
 
 
 def test_two_tier_failure_fallback_never_zeros_honest_story(tmp_path: Path):
@@ -259,9 +266,9 @@ def test_two_tier_failure_fallback_never_zeros_honest_story(tmp_path: Path):
     assert res_platform.quality_weight_pct == 120
     assert res_platform.review_flag is None
 
-    # Populate cache under model-A (total 18 -> 200%), then switch to model-B which fails -> Tier 1 cache fallback!
+    # Populate cache under model-A (total 20 -> 200%), then switch to model-B which fails -> Tier 1 cache fallback!
     populated_cache = JudgeCache(tmp_path / "pop_cache.json")
-    seed_client = FakeJudgeClient([_json_reply((4, 4, 4, 3, 3))] * 3, model="model-A")
+    seed_client = FakeJudgeClient([_json_reply((4, 4, 4, 4, 4))] * 3, model="model-A")
     seeded = evaluate_story_quality(
         story,
         content_hash=story_hash,
@@ -429,8 +436,8 @@ def test_validator_quality_source_judge_overrides_log_platform_weight(tmp_path: 
     }
     signed = sign_daily_log_payload(payload, alice)
 
-    # Judge rates story_a 18/20 (200%) and story_b 11/20 (100%) -> 2:1 weight split!
-    scripted = [_json_reply((4, 4, 4, 3, 3))] * 3 + [_json_reply((3, 2, 2, 2, 2))] * 3
+    # Judge rates story_a 20/20 (200%) and story_b 12.5? -> use 14/20 (120%) and 8/20 (40%) -> 3:1 weight split!
+    scripted = [_json_reply((3, 3, 2, 3, 3))] * 3 + [_json_reply((2, 2, 1, 2, 1))] * 3
     fake_client = FakeJudgeClient(scripted)
     cache = JudgeCache(tmp_path / "val_cache.json")
 
@@ -444,11 +451,12 @@ def test_validator_quality_source_judge_overrides_log_platform_weight(tmp_path: 
     )
     assert res_judge.scoring_version == 3
     by_id = {b.world_id: b for b in res_judge.story_breakdowns}
-    assert by_id["w_a"].quality_weight_pct == 200
+    assert by_id["w_a"].quality_weight_pct == 120
     assert by_id["w_a"].platform_quality_weight_pct == 100
     assert by_id["w_a"].quality_source == "judge"
-    assert by_id["w_b"].quality_weight_pct == 100
-    assert res_judge.weights_u16 == {"5MinerA": 43690, "5MinerB": 21845}
+    assert by_id["w_b"].quality_weight_pct == 40
+    # 120 : 40 = 3 : 1 -> 49151 : 16384 (sum = 65535)
+    assert res_judge.weights_u16 == {"5MinerA": 49151, "5MinerB": 16384}
     assert sum(res_judge.weights_u16.values()) == U16_MAX
 
     # With --quality-source=platform, both use log's 100% -> 1:1 split

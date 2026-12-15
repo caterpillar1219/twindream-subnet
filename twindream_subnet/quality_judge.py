@@ -11,7 +11,8 @@ planned mainnet provider: Bittensor Chutes Subnet 64, `https://llm.chutes.ai/v1`
   competent baseline where most passable works land; `4` = rare professional craft requiring
   concrete evidence);
 - `temperature = 0`, 3 independent runs, per-dimension integer median (`0..4`), total `0..20`
-  mapped to coarse buckets (`0% / 50% / 100% / 150% / 200%`) for Yuma Consensus convergence;
+  mapped linearly in pure integer math (`0` for `<= 5`, else `((total - 5) * 200) // 15` -> `0%..200%`)
+  to eliminate 50% bucket-cliff jumps on 1-point validator differences;
 - Local disk cache keyed by `(content_hash, rubric_version, model_name)`;
 - Two-tier non-zeroing failure fallback: cache first, then platform's published `quality_weight_pct`
   (`quality_source = "platform_fallback"`).
@@ -113,12 +114,10 @@ General calibration rule: Score 2 means "a competent, ordinary work—most norma
    - 3: Distinct, atmospheric writing grounded in domain-specific sensory detail, subtext-rich dialogue, and fresh execution of genre conventions.
    - 4: Rare professional craft (requires concrete evidence): exceptional literary specificity across all sampled chapters—arresting recurring physical motifs, sharp spoken subtext where what characters withhold hits harder than exposition, and zero stock phrasing.
 
-Score-to-weight mapping:
-- 0–5   -> 0%
-- 6–9   -> 50%
-- 10–13 -> 100%
-- 14–17 -> 150%
-- 18–20 -> 200%"""
+Score-to-weight mapping (pure-integer linear interpolation, 0%..200%):
+- total_score <= 5 : 0%
+- total_score > 5  : ((total_score - 5) * 200) // 15
+  (e.g., 5 -> 0%, 7 -> 26%, 10 -> 66%, 12 -> 93%, 14 -> 120%, 17 -> 160%, 20 -> 200%)"""
 
 # Keep backward-compatible alias for external callers referencing RUBRIC_V1_TEXT
 RUBRIC_V1_TEXT = RUBRIC_V2_TEXT
@@ -503,10 +502,18 @@ def build_story_digest(story_payload: dict[str, Any], max_chars: int = MAX_DIGES
                 effects: list[str] = []
                 if ev.get("whenFlags"):
                     effects.append(f"when={_format_compact_mapping(ev.get('whenFlags'), 80)}")
+                if ev.get("forbidFlags"):
+                    effects.append(f"forbid={_format_compact_mapping(ev.get('forbidFlags'), 80)}")
+                if ev.get("requireStats"):
+                    effects.append(f"stats={_format_compact_mapping(ev.get('requireStats'), 70)}")
+                if ev.get("flagCount"):
+                    effects.append(f"flagCount={_format_compact_mapping(ev.get('flagCount'), 80)}")
                 if ev.get("setFlags"):
                     effects.append(f"set={_format_compact_mapping(ev.get('setFlags'), 80)}")
                 if ev.get("deltas"):
                     effects.append(f"deltas={_format_compact_mapping(ev.get('deltas'), 70)}")
+                if ev.get("triggersEndingId"):
+                    effects.append(f"ending={ev.get('triggersEndingId')}")
                 if ev.get("triggersBadEndId"):
                     effects.append(f"badEnd={ev.get('triggersBadEndId')}")
                 eff_str = f" ({'; '.join(effects)})" if effects else ""
@@ -570,19 +577,17 @@ def median_of_three_ints(a: int, b: int, c: int) -> int:
 
 
 def score_to_quality_weight_pct(total_score: int) -> int:
-    """Map integer total score (0..20) to coarse quality weight percentage (0/50/100/150/200)."""
+    """Map integer total score (0..20) linearly to quality weight percentage (0..200).
+
+    Uses pure integer floor division (`((s - 5) * 200) // 15` for `s > 5`, `0` for `s <= 5`)
+    so a 1-point difference shifts weight by ~13% instead of a 50% bucket cliff.
+    """
     s = int(total_score)
     if s < 0 or s > 20:
         raise ValueError(f"total_score out of range [0, 20]: {s}")
     if s <= 5:
         return 0
-    if s <= 9:
-        return 50
-    if s <= 13:
-        return 100
-    if s <= 17:
-        return 150
-    return 200
+    return ((s - 5) * 200) // 15
 
 
 def build_judge_messages(digest: str) -> list[dict[str, str]]:
