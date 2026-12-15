@@ -30,6 +30,8 @@ from .canonical import compute_payload_commitment, verify_signed_daily_log
 from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
 from .dedup import StoryFingerprint, analyze_duplicate_worlds, build_story_fingerprint
 from .scoring import (
+    N_TARGET,
+    SCORING_VERSION,
     MarketParams,
     ScoringResult,
     VerifiedStoryInfo,
@@ -309,11 +311,17 @@ async def _submit_weights_chain(
 
 def _format_result_dict(result: ScoringResult) -> dict[str, Any]:
     return {
+        "scoring_version": result.scoring_version,
         "log_date": result.log_date,
         "network": result.network,
         "commitment_sha256": result.commitment_sha256,
         "weights_sha256": result.weights_sha256,
         "is_simulated_paid_data": result.is_simulated_paid_data,
+        "pool_split_bp": {
+            "work_bp": result.work_bp,
+            "free_bp": result.free_bp,
+            "n_target": N_TARGET,
+        },
         "pools_scaled_1e12": {
             "e_paid": result.e_paid,
             "e_work": result.e_work,
@@ -460,12 +468,21 @@ def run_once(args: argparse.Namespace) -> dict[str, Any]:
         print(json.dumps(out, indent=2, sort_keys=True), flush=True)
     else:
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-        print(f"[{ts}] TwinDream Subnet Validator — {result.log_date} ({result.network})", flush=True)
+        print(
+            f"[{ts}] TwinDream Subnet Validator (scoring v{result.scoring_version}) — "
+            f"{result.log_date} ({result.network})",
+            flush=True,
+        )
+        print(f"  Scoring Version  : v{result.scoring_version} (SCORING_VERSION={SCORING_VERSION})", flush=True)
         print(f"  sr25519 signature: VERIFIED (commitment={result.commitment_sha256[:16]}...)", flush=True)
         if result.is_simulated_paid_data:
             print("  NOTE: Log is marked is_simulated_paid_data=true (test/demo fixture, not live revenue)", flush=True)
         print(f"  Weights SHA-256  : {result.weights_sha256}", flush=True)
-        print(f"  Pools (1e12=100%): paid={result.e_paid} work={result.e_work} free={result.e_free}", flush=True)
+        print(
+            f"  Pools (1e12=100%): paid={result.e_paid} work={result.e_work} free={result.e_free} "
+            f"(split work={result.work_bp}bp / free={result.free_bp}bp, C={result.total_free_points}/{N_TARGET})",
+            flush=True,
+        )
         print(f"  Scored Hotkeys   : {len(result.weights_u16)} (sum u16={sum(result.weights_u16.values())})", flush=True)
         for hk, w in result.weights_u16.items():
             pct_bp = (w * 10000) // 65535

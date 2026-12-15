@@ -379,3 +379,4 @@ def test_validator_continuous_loop_mode(capsys):
     assert rc == 0
     captured = capsys.readouterr()
     assert captured.out.count("sr25519 signature: VERIFIED") == 2
+    assert captured.out.count("Scoring Version  : v2") == 2

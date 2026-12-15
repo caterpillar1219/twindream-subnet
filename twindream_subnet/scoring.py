@@ -1,21 +1,27 @@
-"""100% Pure-Integer 3-Pool Scoring Engine for TwinDream Bittensor Subnet.
+"""100% Pure-Integer 3-Pool Scoring Engine for TwinDream Bittensor Subnet (v2).
 
 ZERO floating-point arithmetic is used anywhere in this module so that independent
 validators on different CPUs, OSes, and Python builds compute bit-identical `uint16`
 weight vectors summing to 65535.
 
-Formula (Proposal v1):
+Formula (Scoring v2):
     score_i = E_paid * (p_i / sum(p)) + E_work * (w_i / sum(w)) + E_free * (f_i / sum(f))
 
 Rules enforced:
 - Official flagship stories (`is_official=True`) and unbound stories earn 0.
 - Paid Pool allocated first, capped at 55% of net external USD revenue converted to Alpha
   at max(7d_avg_price, spot_price), capped at 100% of daily miner emissions.
-- Remaining emissions split 80% Work Pool / 20% Free-Player Pool.
+- Remaining emissions split dynamically in basis points (`BP_SCALE = 10_000`) based on `C`
+  (total filtered, deduplicated free chapter completions across eligible stories before the
+  25% single-story cap, with `N_TARGET = 500`):
+      free_bp = 2000 + (2000 * min(C, N_TARGET)) // N_TARGET   (20% -> 40%)
+      work_bp = 10000 - free_bp                                (80% -> 60%)
 - Empty pools (or excess from the 25% per-story Free Pool cap) roll cleanly into Work Pool.
-- Work Pool eligibility: not official, not platform draft, real art (cover + >=3 sprites),
-  checker passed with >=3 qualified chapters (capped at 6), within 30 days of approval,
-  quality_weight_pct in [1, 200], and at most 3 active stories per miner hotkey.
+- Work Pool eligibility & v2 points: not official, not platform draft, real art (cover +
+  >=3 sprites), checker passed with >=3 qualified chapters (capped at 6), within 30 days of
+  approval, quality_weight_pct in [1, 200], and at most 3 active stories per miner hotkey.
+  Per-story Work units = `(6 + min(qualified_chapters, 6) - 3) * quality_weight_pct`
+  (3 ch -> 6x, 4 ch -> 7x, 5 ch -> 8x, 6+ ch -> 9x; 6 chapters earns +50% over 3 chapters).
 - Free-Player Pool sybil filters: email_verified=True, account_age_hours>=72,
   turns_in_chapter>=4, unique (anon_player_id, world_id, chapter_number), single-story
   allocation capped at 25% of Free Pool base.
@@ -30,18 +36,24 @@ from typing import Any
 
 from .canonical import canonical_json, sha256_hex
 
+# Protocol scoring version
+SCORING_VERSION = 2
+
 # Fixed-point integer scale (100% of daily miner emissions = 10^12 units)
 SCALE = 10**12
 U16_MAX = 65535
+BP_SCALE = 10_000
 
-# Protocol constants matching Proposal
+# Protocol constants matching Proposal (v2)
 PAID_REVENUE_CAP_PCT = 55
-WORK_REMAINDER_PCT = 80
-FREE_REMAINDER_PCT = 20
+FREE_BASE_BP = 2_000
+FREE_MAX_BONUS_BP = 2_000
+N_TARGET = 500
 FREE_SINGLE_STORY_CAP_PCT = 25
 
 MIN_QUALIFIED_CHAPTERS = 3
 MAX_QUALIFIED_CHAPTERS = 6
+WORK_BASE_UNITS = 6
 MAX_QUALITY_WEIGHT_PCT = 200
 WORK_WINDOW_DAYS = 30
 MAX_WORK_STORIES_PER_HOTKEY = 3
@@ -103,10 +115,13 @@ class StoryScoreBreakdown:
 
 @dataclass(frozen=True)
 class ScoringResult:
+    scoring_version: int
     log_date: str
     network: str
     commitment_sha256: str
     is_simulated_paid_data: bool
+    work_bp: int
+    free_bp: int
     e_paid: int
     e_work: int
     e_free: int
@@ -319,14 +334,18 @@ def score_daily_log(
         free_points_by_world[wid] += 1
 
     total_free_points = sum(free_points_by_world.values())
-    e_free_base = (e_remaining * FREE_REMAINDER_PCT) // 100
+    capped_completions = min(total_free_points, N_TARGET)
+    free_bp = FREE_BASE_BP + (FREE_MAX_BONUS_BP * capped_completions) // N_TARGET
+    work_bp = BP_SCALE - free_bp
+
+    e_free_base = (e_remaining * free_bp) // BP_SCALE
     free_scores_sparse = _distribute_free_pool_capped(free_points_by_world, e_free_base)
     free_scores: dict[str, int] = {
         wid: free_scores_sparse.get(wid, 0) for wid in eligible_stories
     }
     e_free_actual = sum(free_scores.values())
 
-    # 4. Work Pool receives remaining 80% PLUS any unused Free Pool budget (including empty/capped excess)
+    # 4. Work Pool receives work_bp share PLUS any unused Free Pool budget (including empty/capped excess)
     e_work_budget = e_remaining - e_free_actual
 
     work_ineligible_reason: dict[str, str | None] = {}
@@ -359,8 +378,9 @@ def score_daily_log(
             capped_chapters = _clamp_int(
                 int(st.qualified_chapters), MIN_QUALIFIED_CHAPTERS, MAX_QUALIFIED_CHAPTERS
             )
+            chapter_units = WORK_BASE_UNITS + capped_chapters - MIN_QUALIFIED_CHAPTERS
             q_pct = _clamp_int(int(st.quality_weight_pct), 0, MAX_QUALITY_WEIGHT_PCT)
-            pts = capped_chapters * q_pct
+            pts = chapter_units * q_pct
             hk = st.miner_hotkey or ""
             work_candidates_by_hotkey.setdefault(hk, []).append((pts, wid))
 
@@ -420,15 +440,19 @@ def score_daily_log(
         "commitment_sha256": commitment_sha256,
         "date": log_date_str,
         "network": network,
+        "scoring_version": SCORING_VERSION,
         "weights_u16": weights_u16,
     }
     weights_sha256 = sha256_hex(canonical_json(weights_commitment_doc))
 
     return ScoringResult(
+        scoring_version=SCORING_VERSION,
         log_date=log_date_str,
         network=network,
         commitment_sha256=commitment_sha256,
         is_simulated_paid_data=is_simulated_paid,
+        work_bp=work_bp,
+        free_bp=free_bp,
         e_paid=e_paid_actual,
         e_work=e_work_actual,
         e_free=e_free_actual,

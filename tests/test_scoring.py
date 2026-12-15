@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 from twindream_subnet.scoring import (
+    N_TARGET,
     SCALE,
+    SCORING_VERSION,
     U16_MAX,
     MarketParams,
     VerifiedStoryInfo,
@@ -99,26 +101,47 @@ def test_official_draft_art_chapters_and_30d_exclusions():
     assert sum(res.weights_u16.values()) == U16_MAX
 
 
-def test_work_pool_chapter_cap_at_6_and_max_3_stories_per_hotkey():
+def test_work_pool_v2_base_plus_chapter_bonus_and_max_3_stories_per_hotkey():
+    assert SCORING_VERSION == 2
     stories = {
-        # Miner A has 4 valid stories: chapters 8 (capped to 6), 5, 4, 3 -> top 3 = 6+5+4 = 15 * 100 = 1500
+        # v2 Work formula: (6 + min(ch, 6) - 3) * quality_weight_pct
+        # Miner A has 4 valid stories:
+        #   a1: 8 ch -> capped to 6 -> (6+6-3)*100 = 900
+        #   a2: 5 ch -> (6+5-3)*100 = 800
+        #   a3: 4 ch -> (6+4-3)*100 = 700
+        #   a4: 3 ch -> (6+3-3)*100 = 600 (excluded as 4th story on hotkey)
+        # Top 3 for Miner A = 900 + 800 + 700 = 2400
         "a1": _story("a1", "5MinerA", qualified_chapters=8, quality_weight_pct=100),
         "a2": _story("a2", "5MinerA", qualified_chapters=5, quality_weight_pct=100),
         "a3": _story("a3", "5MinerA", qualified_chapters=4, quality_weight_pct=100),
         "a4": _story("a4", "5MinerA", qualified_chapters=3, quality_weight_pct=100),
-        # Miner B has 1 story: 5 ch * 100% = 500
+        # Miner B has 1 story: 5 ch -> (6+5-3)*100 = 800
         "b1": _story("b1", "5MinerB", qualified_chapters=5, quality_weight_pct=100),
     }
     res = score_daily_log(_base_payload(), stories, commitment_sha256="cap")
-    assert res.total_work_points == 2000  # 1500 + 500 (a4 excluded, a1 capped at 6)
+    assert res.scoring_version == 2
+    assert res.total_work_points == 3200  # 2400 + 800 (a4 excluded, a1 capped at 6 ch -> 9 units)
     by_id = {b.world_id: b for b in res.story_breakdowns}
     assert by_id["a4"].work_points == 0
     assert by_id["a4"].work_ineligible_reason == "exceeds_max_3_stories_per_hotkey"
-    assert by_id["a1"].work_points == 600  # capped at 6 chapters
-    # 1500:500 = 3:1 ratio -> 49151 : 16384 (sum 65535)
+    assert by_id["a1"].work_points == 900  # 6+ chapters = 9 units (+50% over 3-chapter 6 units)
+    assert by_id["a3"].work_points == 700
+    # 2400:800 = 3:1 ratio -> 49151 : 16384 (sum 65535)
     assert res.weights_u16["5MinerA"] + res.weights_u16["5MinerB"] == U16_MAX
     assert res.weights_u16["5MinerA"] == 49151
     assert res.weights_u16["5MinerB"] == 16384
+
+    # Verify 6-ch story earns +50% over 3-ch story (9:6 = 3:2) and live testnet Crimson/Dead Air split
+    demo_stories = {
+        "crimson": _story("crimson", "5Miner1", qualified_chapters=6, quality_weight_pct=120),  # 9 * 120 = 1080
+        "dead_air": _story("dead_air", "5Miner2", qualified_chapters=3, quality_weight_pct=100),  # 6 * 100 = 600
+    }
+    demo_res = score_daily_log(_base_payload(), demo_stories, commitment_sha256="demo-v2")
+    demo_by_id = {b.world_id: b for b in demo_res.story_breakdowns}
+    assert demo_by_id["crimson"].work_points == 1080
+    assert demo_by_id["dead_air"].work_points == 600
+    assert demo_res.weights_u16 == {"5Miner1": 42130, "5Miner2": 23405}
+    assert sum(demo_res.weights_u16.values()) == U16_MAX
 
 
 def test_paid_pool_55pct_cap_and_max_of_7d_and_spot_price():
@@ -204,16 +227,87 @@ def test_free_pool_sybil_filters_dedup_and_25pct_single_story_cap():
         },
     ]
     res = score_daily_log(_base_payload(play_records=play_records), stories, commitment_sha256="free")
-    # Only 1 valid completion on w1. E_free_base = 20% of SCALE.
-    # Single-story 25% cap => w1 gets 25% of 20% = 5% of SCALE (50_000_000_000).
-    # Remaining 15% rolls into Work Pool => E_work = 95% of SCALE!
+    # Only 1 valid completion on w1 -> C = 1, N_TARGET = 500:
+    # free_bp = 2000 + (2000 * 1) // 500 = 2004 (20.04%), work_bp = 7996 (79.96%).
+    # E_free_base = 200_400_000_000; single-story 25% cap => w1 gets 50_100_000_000 (5.01% of SCALE).
+    # Remaining rolls into Work Pool => E_work = 949_900_000_000!
     assert res.total_free_points == 1
-    assert res.e_free == 50_000_000_000
-    assert res.e_work == 950_000_000_000
-    # Miner A = 5% + 47.5% = 52.5%; Miner B = 47.5%
+    assert res.free_bp == 2004
+    assert res.work_bp == 7996
+    assert res.e_free == 50_100_000_000
+    assert res.e_work == 949_900_000_000
+    # Miner A = 5.01% + 47.495% = 52.505%; Miner B = 47.495%
     assert sum(res.weights_u16.values()) == U16_MAX
-    assert res.weights_u16["5MinerA"] == 34406
-    assert res.weights_u16["5MinerB"] == 31129
+    assert res.weights_u16["5MinerA"] == 34409
+    assert res.weights_u16["5MinerB"] == 31126
+
+
+def test_dynamic_free_and_work_pool_scaling_up_to_40pct():
+    assert N_TARGET == 500
+    stories = {
+        f"w{i}": _story(f"w{i}", f"5Miner{i}", qualified_chapters=3, quality_weight_pct=100)
+        for i in range(5)
+    }
+
+    # C = 0 -> free_bp = 2000, work_bp = 8000, empty Free Pool rolls 100% into Work Pool
+    res_0 = score_daily_log(_base_payload(), stories, commitment_sha256="dyn0")
+    assert res_0.free_bp == 2000 and res_0.work_bp == 8000
+    assert res_0.e_free == 0 and res_0.e_work == SCALE
+
+    # C = 250 distributed equally across 5 stories (50 each -> 20% share each < 25% cap)
+    recs_250 = [
+        {
+            "anon_player_id": f"p_{i}",
+            "world_id": f"w{i % 5}",
+            "chapter_number": 1,
+            "turns_in_chapter": 5,
+            "email_verified": True,
+            "account_age_hours": 96,
+        }
+        for i in range(250)
+    ]
+    res_250 = score_daily_log(_base_payload(play_records=recs_250), stories, commitment_sha256="dyn250")
+    assert res_250.total_free_points == 250
+    assert res_250.free_bp == 3000 and res_250.work_bp == 7000
+    assert res_250.e_free == 300_000_000_000
+    assert res_250.e_work == 700_000_000_000
+
+    # C = 800 (> N_TARGET=500) across 5 stories -> capped cleanly at free_bp=4000 (40%), work_bp=6000 (60%)
+    recs_800 = [
+        {
+            "anon_player_id": f"p_{i}",
+            "world_id": f"w{i % 5}",
+            "chapter_number": 1,
+            "turns_in_chapter": 5,
+            "email_verified": True,
+            "account_age_hours": 96,
+        }
+        for i in range(800)
+    ]
+    res_800 = score_daily_log(_base_payload(play_records=recs_800), stories, commitment_sha256="dyn800")
+    assert res_800.total_free_points == 800
+    assert res_800.free_bp == 4000 and res_800.work_bp == 6000
+    assert res_800.e_free == 400_000_000_000
+    assert res_800.e_work == 600_000_000_000
+
+    # Pre-25%-cap C: 600 valid completions all on 1 story -> C=600 -> free_bp=4000,
+    # single-story cap = 25% of 40% = 10%, remaining 30% rolls into Work Pool (90%)
+    recs_single_600 = [
+        {
+            "anon_player_id": f"solo_{i}",
+            "world_id": "w0",
+            "chapter_number": 1,
+            "turns_in_chapter": 5,
+            "email_verified": True,
+            "account_age_hours": 96,
+        }
+        for i in range(600)
+    ]
+    res_solo = score_daily_log(_base_payload(play_records=recs_single_600), stories, commitment_sha256="dynsolo")
+    assert res_solo.total_free_points == 600
+    assert res_solo.free_bp == 4000 and res_solo.work_bp == 6000
+    assert res_solo.e_free == 100_000_000_000
+    assert res_solo.e_work == 900_000_000_000
 
 
 def test_map_weights_to_uids_excludes_unregistered_and_preserves_sum():

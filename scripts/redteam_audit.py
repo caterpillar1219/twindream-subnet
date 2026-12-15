@@ -114,8 +114,8 @@ def attack_1_wash_trading_paid_pool() -> AttackReport:
         name="1. Paid-Pool Wash Trading + Spot-Dump Arbitrage",
         passed=passed,
         summary=(
-            f"$100 simulated self-spend during 50% spot dip yielded ${paid_usd_equiv} max emissions "
-            f"(strictly <= ${PAID_REVENUE_CAP_PCT} cap; net loss >= $45)."
+            f"$100 simulated self-spend during 50% spot dip yielded ${paid_usd_equiv} max Paid-Pool emissions "
+            f"(<= ${PAID_REVENUE_CAP_PCT} emissions cap; <= $90 combined with pre-mainnet T+1 cash share)."
         ),
     )
 
@@ -139,8 +139,10 @@ def attack_2_sybil_free_player_swarm() -> AttackReport:
     ]
     res_bots = score_daily_log(_base_log(play_records=bad_records), stories, commitment_sha256="atk2a")
 
-    # Even if attacker ages 100 verified accounts and plays 5 turns each, single-story cap = 25% of 20% = 5% max
-    aged_records = [
+    # Even if attacker ages 100 verified accounts and plays 5 turns each:
+    # C = 100 -> free_bp = 2000 + (2000 * 100) // 500 = 2400 (24.0%), single-story 25% cap = 6.0% (60_000_000_000).
+    # Even at C >= 500 (600 aged accounts -> free_bp = 4000 = 40.0%), single-story 25% cap <= 10.0% (100_000_000_000).
+    aged_records_100 = [
         {
             "anon_player_id": f"aged_{i}",
             "world_id": "sybil",
@@ -151,14 +153,31 @@ def attack_2_sybil_free_player_swarm() -> AttackReport:
         }
         for i in range(100)
     ]
-    res_aged = score_daily_log(_base_log(play_records=aged_records), stories, commitment_sha256="atk2b")
-    passed = res_bots.total_free_points == 0 and res_aged.e_free == 50_000_000_000  # exactly 5.0% of SCALE
+    aged_records_600 = [
+        {
+            "anon_player_id": f"aged600_{i}",
+            "world_id": "sybil",
+            "chapter_number": 1,
+            "turns_in_chapter": 5,
+            "email_verified": True,
+            "account_age_hours": 120,
+        }
+        for i in range(600)
+    ]
+    res_aged_100 = score_daily_log(_base_log(play_records=aged_records_100), stories, commitment_sha256="atk2b")
+    res_aged_600 = score_daily_log(_base_log(play_records=aged_records_600), stories, commitment_sha256="atk2c")
+    passed = (
+        res_bots.total_free_points == 0
+        and res_aged_100.e_free == 60_000_000_000   # 25% of 24% Free Pool = 6.0%
+        and res_aged_600.e_free == 100_000_000_000  # 25% of 40% max Free Pool = 10.0%
+    )
     return AttackReport(
-        name="2. Free-Player Sybil Bot Swarm (60 bots + 100 aged accounts)",
+        name="2. Free-Player Sybil Bot Swarm (60 bots + 100/600 aged accounts)",
         passed=passed,
         summary=(
             f"60 unverified/new/short bot completions -> {res_bots.total_free_points} pts; "
-            f"100 aged completions capped at {res_aged.e_free * 100 // SCALE}% total emissions (excess rolled to Work Pool)."
+            f"100 aged capped at {res_aged_100.e_free * 100 // SCALE}% & 600 aged capped at "
+            f"{res_aged_600.e_free * 100 // SCALE}% total emissions (excess rolled to Work Pool)."
         ),
     )
 
@@ -271,20 +290,21 @@ def attack_4_platform_draft_and_missing_art_spam() -> AttackReport:
 
 
 def attack_5_hotkey_story_flood_and_chapter_padding() -> AttackReport:
-    """Flooding 10 stories on 1 hotkey + 20 chapters per story is capped at 3 stories x 6 chapters."""
+    """Flooding 10 stories on 1 hotkey + 20 chapters per story is capped at 3 stories x 9 units (6 chapters)."""
     stories = {
         f"flood_{i}": _mk_story(f"flood_{i}", "5Flooder", qualified_chapters=20, quality_weight_pct=100)
         for i in range(10)
     }
     stories["honest"] = _mk_story("honest", "5Honest", qualified_chapters=6, quality_weight_pct=100)
     res = score_daily_log(_base_log(), stories, commitment_sha256="atk5")
-    # Flooder capped at 3 * 6 * 100 = 1800 pts; honest = 6 * 100 = 600 pts -> 3:1 ratio (75%/25%)
-    passed = res.total_work_points == 2400 and res.weights_u16["5Honest"] == 16384
+    # v2 Work formula: (6 + min(ch, 6) - 3) * q_pct -> 6+ ch = 9 units.
+    # Flooder capped at 3 * 9 * 100 = 2700 pts; honest = 9 * 100 = 900 pts -> 3:1 ratio (75%/25%)
+    passed = res.total_work_points == 3600 and res.weights_u16["5Honest"] == 16384
     return AttackReport(
         name="5. Single-Hotkey Story Flooding (10 stories x 20 chapters)",
         passed=passed,
         summary=(
-            f"10x20=200 submitted chapters capped strictly to 3x6=18 (total_work_points={res.total_work_points}, "
+            f"10x20=200 submitted chapters capped strictly to 3 stories x 9 max units (total_work_points={res.total_work_points}, "
             f"honest keeps {res.weights_u16['5Honest'] * 100 // U16_MAX}%)."
         ),
     )

@@ -73,7 +73,7 @@ Bittensor Subtensor (Yuma Consensus -> Miner & Validator Emissions)
 
 ---
 
-## Pure-Integer 3-Pool Scoring (`twindream_subnet/scoring.py`)
+## Pure-Integer 3-Pool Scoring (`twindream_subnet/scoring.py`, `SCORING_VERSION = 2`)
 
 Zero floating-point numbers are used anywhere in scoring so independent validators on any CPU/OS produce **bit-identical** `uint16` weight vectors summing to `65535` (Hamilton largest-remainder apportionment with lexicographic hotkey tie-breaking).
 
@@ -81,10 +81,11 @@ $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_
 
 | Pool | Per-Story Score | Pool Allocation | Anti-Gaming Controls |
 | :--- | :--- | :--- | :--- |
-| **Paid Pool** | Net paid gems spent on the story (settled after 14-day refund window) | Capped at **55%** of daily net external revenue converted to Alpha at `max(7d_avg, spot)` | 55% cap makes wash-trading strictly unprofitable ($1 spent ≤ $0.55 emissions); no payer-count multiplier |
-| **Work Pool** | `clamp(qualified_chapters, 3, 6) × clamp(quality_weight_pct, 0, 200)` for 30 days after approval | **80%** of remaining emissions (+ any empty/capped pool rollover) | Excludes official stories, one-click platform drafts, stories lacking cover + ≥3 sprites, `<3` valid chapters, and caps at **3 active stories per hotkey** |
-| **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | **20%** of remaining emissions | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 4`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
+| **Paid Pool** | Net paid gems spent on the story (next-day `00:05 UTC` settlement in pre-mainnet paid design) | Capped at **55%** of daily net external revenue converted to Alpha at `max(7d_avg, spot)` (any excess >100% daily miner emissions carries over FIFO for at most **7 UTC days**) | 55% emissions cap + `T+1` cash share `c = min(c_std, 90% - r)` *(pre-mainnet design)* keeps combined cash + emissions **≤ $0.90 per $1** (strict loss ≥ 10%); 3DS + non-refundable ToS + 1:1 clawback + `<= 20%` per card fingerprint |
+| **Work Pool** | `(6 + min(qualified_chapters, 6) - 3) × clamp(quality_weight_pct, 0, 200)` for 30 days after approval (`<3` ch = `0`; `3` ch = `6×`, `6+` ch = `9×`, i.e. `+50%`) | `work_bp = 10000 - free_bp` (**80% → 60%** of remaining emissions, + any empty/capped pool rollover) | Excludes official stories, one-click platform drafts, stories lacking cover + ≥3 sprites, `<3` valid chapters, and caps at **3 active stories per hotkey** |
+| **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | `free_bp = 2000 + (2000 × min(C, 500)) // 500` (**20% → 40%** of remaining emissions, `N_TARGET = 500`) | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 4`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
 
+- **Scoring Changelog:** `SCORING_VERSION = 2` is active from **`2026-12-15 UTC`** (Work Pool updated from `min(ch, 6) × quality` to `(6 + min(ch, 6) - 3) × quality`; Work/Free split scales dynamically from `80% / 20%` to `60% / 40%` with total filtered free completions `C` up to `N_TARGET = 500`; live testnet demo weights move from v1 `46260 / 19275` to v2 `42130 / 23405`, `64.29% / 35.71%`). Earlier on-chain extrinsics recorded in the deployment table above (`8658197-0009`) were computed under `v1`.
 - **Zero Routine Burn:** Official stories take `0` weight; active qualifying miners receive 100% of `65535` `uint16` weights.
 - **Empty Paid Pool Behavior:** Before live paid billing is enabled (e.g., during free beta/testnet), `paid_spend_records` is empty and the Paid Pool cleanly evaluates to `0`, rolling 100% into Work + Free pools. Any demo fixture containing simulated paid data MUST set `"is_simulated_paid_data": true`.
 
@@ -145,7 +146,7 @@ pytest -v
 python scripts/redteam_audit.py
 ```
 
-See [docs/ANTI_GAMING.md](./docs/ANTI_GAMING.md) for the full threat model and honest disclosure of trust boundaries (logs are tamper-evident and validators independently verify story files and recompute deterministic weights; unpaid player authenticity relies on platform anti-abuse logs and is bounded by the 20% Free Pool cap).
+See [docs/ANTI_GAMING.md](./docs/ANTI_GAMING.md) for the full threat model and honest disclosure of trust boundaries (logs are tamper-evident and validators independently verify story files and recompute deterministic weights; unpaid player authenticity relies on platform anti-abuse logs and is bounded by the 20%–40% Free Pool cap and 25% single-story Free Pool cap).
 
 ### 2. Reproducibility Check (Offline Signed Fixture)
 
