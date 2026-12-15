@@ -102,9 +102,9 @@ def test_official_draft_art_chapters_and_30d_exclusions():
 
 
 def test_work_pool_v2_base_plus_chapter_bonus_and_max_5_stories_per_hotkey():
-    assert SCORING_VERSION == 2
+    assert SCORING_VERSION == 3
     stories = {
-        # v2 Work formula: (6 + min(ch, 6) - 3) * quality_weight_pct, top 5 stories per hotkey
+        # v2/v3 Work formula: (6 + min(ch, 6) - 3) * quality_weight_pct, top 5 stories per hotkey
         # Miner A has 6 valid stories:
         #   a1: 8 ch -> capped to 6 -> (6+6-3)*100 = 900
         #   a2: 6 ch -> (6+6-3)*100 = 900
@@ -123,7 +123,7 @@ def test_work_pool_v2_base_plus_chapter_bonus_and_max_5_stories_per_hotkey():
         "b1": _story("b1", "5MinerB", qualified_chapters=5, quality_weight_pct=100),
     }
     res = score_daily_log(_base_payload(), stories, commitment_sha256="cap")
-    assert res.scoring_version == 2
+    assert res.scoring_version == 3
     assert res.total_work_points == 4800  # 4000 + 800 (a6 excluded, a1 capped at 6 ch -> 9 units)
     by_id = {b.world_id: b for b in res.story_breakdowns}
     assert by_id["a6"].work_points == 0

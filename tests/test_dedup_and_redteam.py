@@ -344,7 +344,7 @@ def test_real_flagship_stories_when_sibling_repo_present():
     assert "da_diff" in res_diff.review_flags
 
 
-def test_all_7_redteam_attacks_defeated():
+def test_all_8_redteam_attacks_defeated():
     import sys
 
     script_path = REPO_ROOT / "scripts" / "redteam_audit.py"
@@ -354,7 +354,7 @@ def test_all_7_redteam_attacks_defeated():
     sys.modules["redteam_audit"] = mod
     spec.loader.exec_module(mod)
     reports = mod.run_all_attacks()
-    assert len(reports) == 7
+    assert len(reports) == 8
     for r in reports:
         assert r.passed, f"Red-team attack failed: {r.name} — {r.summary}"
 
@@ -379,4 +379,4 @@ def test_validator_continuous_loop_mode(capsys):
     assert rc == 0
     captured = capsys.readouterr()
     assert captured.out.count("sr25519 signature: VERIFIED") == 2
-    assert captured.out.count("Scoring Version  : v2") == 2
+    assert captured.out.count("Scoring Version  : v3") == 2

@@ -1,10 +1,10 @@
-"""100% Pure-Integer 3-Pool Scoring Engine for TwinDream Bittensor Subnet (v2).
+"""100% Pure-Integer 3-Pool Scoring Engine for TwinDream Bittensor Subnet (v3).
 
 ZERO floating-point arithmetic is used anywhere in this module so that independent
 validators on different CPUs, OSes, and Python builds compute bit-identical `uint16`
-weight vectors summing to 65535.
+weight vectors summing to 65535 for any given verified story set.
 
-Formula (Scoring v2):
+Formula (Scoring v3):
     score_i = E_paid * (p_i / sum(p)) + E_work * (w_i / sum(w)) + E_free * (f_i / sum(f))
 
 Rules enforced:
@@ -19,9 +19,11 @@ Rules enforced:
       free_bp = 2000 + (2000 * min(C, N_TARGET)) // N_TARGET   (20% -> 40%)
       work_bp = 10000 - free_bp                                (80% -> 60%)
 - Empty pools (or excess from the 25% per-story Free Pool cap) roll cleanly into Work Pool.
-- Work Pool eligibility & v2 points: not official, not platform draft, real art (cover +
+- Work Pool eligibility & v3 points: not official, not platform draft, real art (cover +
   >=3 sprites), checker passed with >=3 qualified chapters (capped at 6), within 30 days of
-  approval, quality_weight_pct in [1, 200], and at most 5 active stories per miner hotkey.
+  approval, no `judge_injection` flag, validator-evaluated `quality_weight_pct` in [1, 200]
+  (via `quality_judge.py` Rubric v1, with daily-log `quality_weight_pct` retained only as
+  fallback/reference), and at most 5 active stories per miner hotkey.
   Per-story Work units = `(6 + min(qualified_chapters, 6) - 3) * quality_weight_pct`
   (3 ch -> 6x, 4 ch -> 7x, 5 ch -> 8x, 6+ ch -> 9x; 6 chapters earns +50% over 3 chapters).
 - Free-Player Pool sybil filters: email_verified=True, account_age_hours>=72,
@@ -39,7 +41,7 @@ from typing import Any
 from .canonical import canonical_json, sha256_hex
 
 # Protocol scoring version
-SCORING_VERSION = 2
+SCORING_VERSION = 3
 
 # Fixed-point integer scale (100% of daily miner emissions = 10^12 units)
 SCALE = 10**12
@@ -81,7 +83,7 @@ class MarketParams:
 
 @dataclass(frozen=True)
 class VerifiedStoryInfo:
-    """Validator-verified story metadata combining daily log + local TS checker output."""
+    """Validator-verified story metadata combining daily log, TS checker, and Rubric v1 judge."""
 
     world_id: str
     slug: str
@@ -95,6 +97,11 @@ class VerifiedStoryInfo:
     qualified_chapters: int
     duplicate_reason: str | None = None
     review_flag: str | None = None
+    platform_quality_weight_pct: int | None = None
+    quality_source: str = "platform"
+    judge_model: str | None = None
+    judge_total_score: int | None = None
+    judge_dimensions: dict[str, dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +120,11 @@ class StoryScoreBreakdown:
     total_score: int
     work_ineligible_reason: str | None
     review_flag: str | None = None
+    platform_quality_weight_pct: int = 0
+    quality_source: str = "platform"
+    judge_model: str | None = None
+    judge_total_score: int | None = None
+    judge_dimensions: dict[str, dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True)
@@ -356,12 +368,17 @@ def score_daily_log(
     for wid in sorted(eligible_stories.keys()):
         st = eligible_stories[wid]
         reason: str | None = None
+        has_injection_flag = bool(
+            st.review_flag and "judge_injection" in str(st.review_flag).split(",")
+        )
         if st.from_platform_draft:
             reason = "platform_draft_excluded"
         elif st.duplicate_reason:
             reason = st.duplicate_reason
         elif not st.has_required_art:
             reason = "missing_required_art"
+        elif has_injection_flag:
+            reason = "judge_injection"
         elif _clamp_int(int(st.quality_weight_pct), 0, MAX_QUALITY_WEIGHT_PCT) <= 0:
             reason = "zero_quality_weight"
         else:
@@ -420,6 +437,11 @@ def score_daily_log(
         f_s = free_scores[wid]
         tot = p_s + w_s + f_s
         raw_by_hotkey[hk] = raw_by_hotkey.get(hk, 0) + tot
+        plat_q = (
+            int(st.platform_quality_weight_pct)
+            if st.platform_quality_weight_pct is not None
+            else int(st.quality_weight_pct)
+        )
         breakdowns.append(
             StoryScoreBreakdown(
                 world_id=wid,
@@ -436,6 +458,11 @@ def score_daily_log(
                 total_score=tot,
                 work_ineligible_reason=work_ineligible_reason.get(wid),
                 review_flag=st.review_flag,
+                platform_quality_weight_pct=_clamp_int(plat_q, 0, MAX_QUALITY_WEIGHT_PCT),
+                quality_source=st.quality_source,
+                judge_model=st.judge_model,
+                judge_total_score=st.judge_total_score,
+                judge_dimensions=st.judge_dimensions,
             )
         )
 

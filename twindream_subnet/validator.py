@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import urllib.request
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,18 @@ except ImportError:
 from .canonical import compute_payload_commitment, verify_signed_daily_log
 from .checker_bridge import DEFAULT_CHECKER_CLI, run_story_checker
 from .dedup import StoryFingerprint, analyze_duplicate_worlds, build_story_fingerprint
+from .quality_judge import (
+    DEFAULT_JUDGE_BASE_URL,
+    DEFAULT_JUDGE_MODEL,
+    DIMENSION_KEYS,
+    JudgeCache,
+    JudgeLLMClient,
+    OpenAICompatibleJudgeClient,
+    detect_judge_injection,
+    evaluate_story_quality,
+)
 from .scoring import (
+    MIN_QUALIFIED_CHAPTERS,
     N_TARGET,
     SCORING_VERSION,
     MarketParams,
@@ -67,6 +79,18 @@ def _normalize_network(network: str) -> str:
     return network
 
 
+def _merge_review_flags(first: str | None, second: str | None) -> str | None:
+    parts: list[str] = []
+    for val in (first, second):
+        if not val:
+            continue
+        for token in str(val).split(","):
+            t = token.strip()
+            if t and t not in parts:
+                parts.append(t)
+    return ",".join(parts) if parts else None
+
+
 def verify_stories_for_log(
     payload: dict[str, Any],
     *,
@@ -74,8 +98,14 @@ def verify_stories_for_log(
     stories_dir: Path | None = None,
     trust_fixture_chapters: bool = False,
     checker_cli: Path = DEFAULT_CHECKER_CLI,
+    quality_source: str = "judge",
+    judge_client: JudgeLLMClient | None = None,
+    judge_cache: JudgeCache | None = None,
 ) -> dict[str, VerifiedStoryInfo]:
-    """Independently verify every story in a daily log using the bundled TypeScript checker."""
+    """Independently verify every story in a daily log via TS checker + Rubric v1 judge."""
+    if quality_source not in ("judge", "platform"):
+        raise ValueError(f"Invalid quality_source {quality_source!r}; expected 'judge' or 'platform'")
+
     verified: dict[str, VerifiedStoryInfo] = {}
     fingerprints: list[StoryFingerprint] = []
     priority_entries: list[tuple[int, str, str]] = []
@@ -98,7 +128,14 @@ def verify_stories_for_log(
 
         from_platform_draft = bool(entry.get("from_platform_draft", False))
         approved_at = entry.get("approved_at")
-        quality_weight_pct = int(entry.get("quality_weight_pct") or 0)
+        platform_quality_weight_pct = int(entry.get("quality_weight_pct") or 0)
+        effective_quality_weight_pct = platform_quality_weight_pct
+        effective_quality_source = "platform"
+        judge_model: str | None = None
+        judge_total_score: int | None = None
+        judge_dimensions: dict[str, dict[str, Any]] | None = None
+        story_review_flag: str | None = None
+
         log_has_art = bool(entry.get("has_required_art", False))
         can_earn_emissions = (not is_official) and bool(miner_hotkey)
 
@@ -140,6 +177,45 @@ def verify_stories_for_log(
                     if chk.ok:
                         fingerprints.append(build_story_fingerprint(wid, story_payload))
                         priority_entries.append((1, str(approved_at or "9999"), wid))
+
+                        if quality_source == "judge":
+                            if (
+                                qualified_chapters >= MIN_QUALIFIED_CHAPTERS
+                                and (not from_platform_draft)
+                                and checker_has_art
+                            ):
+                                eval_res = evaluate_story_quality(
+                                    story_payload,
+                                    content_hash=recomputed_hash,
+                                    platform_quality_weight_pct=platform_quality_weight_pct,
+                                    client=judge_client,
+                                    cache=judge_cache,
+                                )
+                                effective_quality_weight_pct = eval_res.quality_weight_pct
+                                effective_quality_source = eval_res.quality_source
+                                judge_model = eval_res.judge_model
+                                judge_total_score = eval_res.total_score
+                                if eval_res.dimensions is not None:
+                                    judge_dimensions = {
+                                        k: {
+                                            "score": eval_res.dimensions[k].score,
+                                            "rationale": eval_res.dimensions[k].rationale,
+                                        }
+                                        for k in DIMENSION_KEYS
+                                        if k in eval_res.dimensions
+                                    }
+                                story_review_flag = _merge_review_flags(
+                                    story_review_flag, eval_res.review_flag
+                                )
+                            else:
+                                # Still screen ineligible spam for prompt injection at zero API cost
+                                if detect_judge_injection(story_payload) is not None:
+                                    effective_quality_weight_pct = 0
+                                    effective_quality_source = "injection_rule"
+                                    judge_total_score = 0
+                                    story_review_flag = _merge_review_flags(
+                                        story_review_flag, "judge_injection"
+                                    )
                 else:
                     # Official benchmarks & unbound stories STILL enter the catalogue dedup corpus
                     # (with official benchmarks taking top priority 0) so cloning an official story
@@ -150,10 +226,12 @@ def verify_stories_for_log(
             # Offline fixture without story file on disk: official/unbound story earns 0 anyway
             pass
         elif trust_fixture_chapters:
-            # Offline math-only reproducibility fixture mode
+            # Offline math-only reproducibility fixture mode (no .story.json payload present)
             checker_ok = bool(entry.get("checker_ok", True))
             qualified_chapters = int(entry.get("qualified_chapters") or 0)
             checker_has_art = log_has_art
+            if quality_source == "judge":
+                effective_quality_source = "platform_fallback"
         else:
             raise RuntimeError(
                 f"Cannot verify story '{slug}' ({wid}): provide --api-url, --stories-dir, "
@@ -167,10 +245,16 @@ def verify_stories_for_log(
             is_official=is_official,
             from_platform_draft=from_platform_draft,
             approved_at=approved_at,
-            quality_weight_pct=quality_weight_pct,
+            quality_weight_pct=effective_quality_weight_pct,
             has_required_art=checker_has_art,
             checker_ok=checker_ok,
             qualified_chapters=qualified_chapters,
+            review_flag=story_review_flag,
+            platform_quality_weight_pct=platform_quality_weight_pct,
+            quality_source=effective_quality_source,
+            judge_model=judge_model,
+            judge_total_score=judge_total_score,
+            judge_dimensions=judge_dimensions,
         )
 
     # Apply deterministic catalogue-wide clone/skeleton deduplication across ALL stories (including official benchmarks)
@@ -178,36 +262,12 @@ def verify_stories_for_log(
         ordered_ids = [wid for _, _, wid in sorted(priority_entries)]
         dedup_res = analyze_duplicate_worlds(fingerprints, priority_order=ordered_ids)
         for dup_wid, dup_reason in dedup_res.duplicates.items():
-            prev = verified[dup_wid]
-            verified[dup_wid] = VerifiedStoryInfo(
-                world_id=prev.world_id,
-                slug=prev.slug,
-                miner_hotkey=prev.miner_hotkey,
-                is_official=prev.is_official,
-                from_platform_draft=prev.from_platform_draft,
-                approved_at=prev.approved_at,
-                quality_weight_pct=prev.quality_weight_pct,
-                has_required_art=prev.has_required_art,
-                checker_ok=prev.checker_ok,
-                qualified_chapters=prev.qualified_chapters,
-                duplicate_reason=dup_reason,
-                review_flag=prev.review_flag,
-            )
+            verified[dup_wid] = replace(verified[dup_wid], duplicate_reason=dup_reason)
         for rev_wid, rev_reason in dedup_res.review_flags.items():
             prev = verified[rev_wid]
-            verified[rev_wid] = VerifiedStoryInfo(
-                world_id=prev.world_id,
-                slug=prev.slug,
-                miner_hotkey=prev.miner_hotkey,
-                is_official=prev.is_official,
-                from_platform_draft=prev.from_platform_draft,
-                approved_at=prev.approved_at,
-                quality_weight_pct=prev.quality_weight_pct,
-                has_required_art=prev.has_required_art,
-                checker_ok=prev.checker_ok,
-                qualified_chapters=prev.qualified_chapters,
-                duplicate_reason=prev.duplicate_reason,
-                review_flag=rev_reason,
+            verified[rev_wid] = replace(
+                prev,
+                review_flag=_merge_review_flags(prev.review_flag, rev_reason),
             )
 
     return verified
@@ -222,8 +282,11 @@ def evaluate_signed_daily_log(
     trust_fixture_chapters: bool = False,
     market: MarketParams | None = None,
     checker_cli: Path = DEFAULT_CHECKER_CLI,
+    quality_source: str = "judge",
+    judge_client: JudgeLLMClient | None = None,
+    judge_cache: JudgeCache | None = None,
 ) -> ScoringResult:
-    """Verify sr25519 signature + commitment, run story checker, and score in pure integer math."""
+    """Verify sr25519 signature + commitment, run story checker + Rubric v1 judge, and score in pure integer math."""
     ok, detail = verify_signed_daily_log(
         signed_doc, expected_owner_hotkey=expected_owner_hotkey
     )
@@ -238,6 +301,9 @@ def evaluate_signed_daily_log(
         stories_dir=stories_dir,
         trust_fixture_chapters=trust_fixture_chapters,
         checker_cli=checker_cli,
+        quality_source=quality_source,
+        judge_client=judge_client,
+        judge_cache=judge_cache,
     )
     return score_daily_log(
         payload=payload,
@@ -341,6 +407,11 @@ def _format_result_dict(result: ScoringResult) -> dict[str, Any]:
                 "miner_hotkey": b.miner_hotkey,
                 "qualified_chapters": b.qualified_chapters,
                 "quality_weight_pct": b.quality_weight_pct,
+                "platform_quality_weight_pct": b.platform_quality_weight_pct,
+                "quality_source": b.quality_source,
+                "judge_model": b.judge_model,
+                "judge_total_score": b.judge_total_score,
+                "judge_dimensions": b.judge_dimensions,
                 "paid_gems": b.paid_gems,
                 "free_completions": b.free_completions,
                 "work_points": b.work_points,
@@ -390,6 +461,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--json", action="store_true", dest="json_output", help="Emit machine-readable JSON output")
 
+    # Validator-side Story Quality Judge options (Scoring v3)
+    p.add_argument(
+        "--quality-source",
+        choices=("judge", "platform"),
+        default="judge",
+        help="Source of Work-Pool story quality weights: independent validator LLM judge ('judge', default) or log's platform value ('platform')",
+    )
+    p.add_argument(
+        "--judge-base-url",
+        default=os.environ.get("JUDGE_BASE_URL", DEFAULT_JUDGE_BASE_URL),
+        help=f"OpenAI-compatible base URL for quality judge (env JUDGE_BASE_URL, default {DEFAULT_JUDGE_BASE_URL})",
+    )
+    p.add_argument(
+        "--judge-api-key",
+        default=os.environ.get("JUDGE_API_KEY", ""),
+        help="API key for quality judge endpoint (env JUDGE_API_KEY; falls back to cache/platform if unset)",
+    )
+    p.add_argument(
+        "--judge-model",
+        default=os.environ.get("JUDGE_MODEL", DEFAULT_JUDGE_MODEL),
+        help=f"Model ID for quality judge (env JUDGE_MODEL, default {DEFAULT_JUDGE_MODEL})",
+    )
+    p.add_argument(
+        "--judge-cache",
+        type=Path,
+        default=None,
+        help="Optional path to local JSON cache for quality judge results (env JUDGE_CACHE_PATH)",
+    )
+
     # Optional integer-only Paid Pool conversion parameters (0 = Paid Pool rolls into Work Pool)
     p.add_argument("--microusd-per-gem", type=int, default=10_000, help="Integer micro-USD per paid gem (default 10000 = $0.01)")
     p.add_argument("--alpha-7d-microusd", type=int, default=0, help="7-day avg Alpha price in micro-USD (0 disables Paid Pool)")
@@ -424,6 +524,16 @@ def run_once(args: argparse.Namespace) -> dict[str, Any]:
         daily_emissions_alpha_micro=args.daily_emissions_alpha_micro,
     )
 
+    judge_client: OpenAICompatibleJudgeClient | None = None
+    judge_cache: JudgeCache | None = None
+    if args.quality_source == "judge":
+        judge_client = OpenAICompatibleJudgeClient(
+            base_url=args.judge_base_url,
+            api_key=args.judge_api_key,
+            model=args.judge_model,
+        )
+        judge_cache = JudgeCache(args.judge_cache)
+
     result = evaluate_signed_daily_log(
         signed_doc,
         expected_owner_hotkey=expected_owner,
@@ -431,6 +541,9 @@ def run_once(args: argparse.Namespace) -> dict[str, Any]:
         stories_dir=args.stories_dir,
         trust_fixture_chapters=args.trust_fixture_chapters,
         market=market,
+        quality_source=args.quality_source,
+        judge_client=judge_client,
+        judge_cache=judge_cache,
     )
 
     out = _format_result_dict(result)
@@ -487,6 +600,35 @@ def run_once(args: argparse.Namespace) -> dict[str, Any]:
         for hk, w in result.weights_u16.items():
             pct_bp = (w * 10000) // 65535
             print(f"    {hk} -> u16={w} ({pct_bp // 100}.{pct_bp % 100:02d}%)", flush=True)
+        if result.story_breakdowns:
+            print(f"  Story Quality    : {len(result.story_breakdowns)} candidate stories (--quality-source={args.quality_source})", flush=True)
+            for b in result.story_breakdowns:
+                score_tag = (
+                    f"{b.judge_total_score}/20"
+                    if b.judge_total_score is not None
+                    else "n/a"
+                )
+                model_tag = b.judge_model or "n/a"
+                extra_flags: list[str] = []
+                if b.work_ineligible_reason:
+                    extra_flags.append(f"ineligible={b.work_ineligible_reason}")
+                if b.review_flag:
+                    extra_flags.append(f"review_flag={b.review_flag}")
+                flag_suffix = f" [{' | '.join(extra_flags)}]" if extra_flags else ""
+                print(
+                    f"    - {b.slug} ({b.qualified_chapters} ch): quality={b.quality_weight_pct}% "
+                    f"(platform={b.platform_quality_weight_pct}%, source={b.quality_source}, "
+                    f"model={model_tag}, rubric_total={score_tag}, work_pts={b.work_points}){flag_suffix}",
+                    flush=True,
+                )
+                if b.judge_dimensions:
+                    for dim_key in DIMENSION_KEYS:
+                        dim = b.judge_dimensions.get(dim_key)
+                        if dim:
+                            print(
+                                f"        * {dim_key}: {dim['score']}/4 — {dim['rationale']}",
+                                flush=True,
+                            )
         if args.set_weights:
             cs = out.get("chain_submission", {})
             print(

@@ -34,10 +34,10 @@ jobs:
           npm ci
           npm run build
 
-      - name: Run pytest suite (pure-integer scoring, sr25519 crypto, dedup, red-team)
+      - name: Run pytest suite (pure-integer scoring, quality judge, sr25519 crypto, dedup, red-team)
         run: pytest -v
 
-      - name: Run 7-attack offline red-team anti-gaming audit
+      - name: Run 8-attack offline red-team anti-gaming audit
         run: python scripts/redteam_audit.py
 
       - name: Verify bit-identical offline validator reproducibility (2 independent runs)
