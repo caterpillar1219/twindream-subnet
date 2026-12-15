@@ -89,6 +89,7 @@ We intentionally avoid over-claiming what deterministic hashing can solve:
    - **Non-resetting `world_id` state:** Transferring a story **never** resets its 30-day Work-Pool window (still measured from initial `approved_at`), any unpaid chargeback clawback debt stays attached to `world_id`, and already-distributed emissions are never clawed back retroactively.
    - **Log-embedded binding signatures:** Every bound story in the daily log includes the miner's `sr25519` confirmation signature; validators verify each signature individually and treat any story with a missing or invalid signature as unbound (`0` rewards).
 4. **Bootstrap quality rubric (known limitation):** Early `quality_weight_pct` values are assigned manually with public rationales rather than by an automated decentralized panel. The 30-day Work Pool expiry ensures long-term emissions shift to real player completions and paid spend.
+5. **Bootstrap chapter-bonus & free-pool parameters (known limitation):** Chapter count and free-pool share are bootstrap parameters; chapter padding is currently checked by quality review, and both will be retuned with real mainnet data.
 
 Run the audit suite locally at any time:
 ```bash
