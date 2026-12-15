@@ -3,7 +3,7 @@
 [![TwinDream Subnet CI](https://github.com/caterpillar1219/twindream-subnet/actions/workflows/ci.yml/badge.svg)](https://github.com/caterpillar1219/twindream-subnet/actions/workflows/ci.yml)
 
 > **2026 Bittensor Global Hackathon · Track 1 — Build a Subnet**
-> Open-source validator, pure-integer 3-pool scoring engine, validator-side Rubric v1 story quality judge, sr25519 log verification, narrative-skeleton clone detector, 8-attack red-team audit suite, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
+> Open-source validator, pure-integer 3-pool scoring engine, validator-side Rubric v2 story quality judge, sr25519 log verification, narrative-skeleton clone detector, 8-attack red-team audit suite, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
 >
 > **Live Public Beta:** [https://twindream.app](https://twindream.app) · **Live Subnet Ledger:** [https://twindream.app/subnet](https://twindream.app/subnet) · **Bittensor Testnet:** **`NetUID 717`**
 
@@ -29,7 +29,7 @@ twindream-validator \
   --netuid 717
 ```
 
-*(Reads `metagraph.owner_hotkey` directly from Bittensor Testnet NetUID 717, verifies today's sr25519 log from `https://twindream.app`, downloads all `.story.json` files pinned by SHA-256, runs the canonical TS story checker + dedup + Rubric v1 quality judge—falling back cleanly to the log's backup weight if `JUDGE_API_KEY` is unset—and outputs exact `uint16` weights summing to `65535`.)*
+*(Reads `metagraph.owner_hotkey` directly from Bittensor Testnet NetUID 717, verifies today's sr25519 log from `https://twindream.app`, downloads all `.story.json` files pinned by SHA-256, runs the canonical TS story checker + dedup + Rubric v2 quality judge—falling back cleanly to the log's backup weight if `JUDGE_API_KEY` is unset—and outputs exact `uint16` weights summing to `65535`.)*
 
 ---
 
@@ -44,7 +44,7 @@ In accordance with the 2026 Bittensor Global Hackathon rules:
 
 ## How the Subnet Works
 
-Miners are independent interactive-story creators or **publishers** (like TTedu's tutor agencies, signing multiple creators) who submit multi-chapter `.story.json` packages (with art packs) under a Bittensor **sr25519 hotkey**. Creators earn exclusively through a miner (their own, or a publisher's); unbound stories can still be published and played for free, but earn `0` rewards. The platform handles **listing approval only** (safety, originality, playability) and does **not** score story quality. Instead, validators independently verify each day's signed log, re-run the deterministic story checker and catalogue deduplication, evaluate each eligible story's quality themselves using a fixed open-weights LLM against public **Rubric v1**, compute exact `uint16` weights using zero-float integer arithmetic, and submit weights on-chain (`SetWeights`) where Yuma Consensus converges across validators.
+Miners are independent interactive-story creators or **publishers** (like TTedu's tutor agencies, signing multiple creators) who submit multi-chapter `.story.json` packages (with art packs) under a Bittensor **sr25519 hotkey**. Creators earn exclusively through a miner (their own, or a publisher's); unbound stories can still be published and played for free, but earn `0` rewards. The platform handles **listing approval only** (safety, originality, playability) and does **not** score story quality. Instead, validators independently verify each day's signed log, re-run the deterministic story checker and catalogue deduplication, evaluate each eligible story's quality themselves using a fixed LLM against public **Rubric v2**, compute exact `uint16` weights using zero-float integer arithmetic, and submit weights on-chain (`SetWeights`) where Yuma Consensus converges across validators.
 
 ```
 Platform (Subnet Owner Hotkey — Listing Approval Only: Safety, Originality, Playability)
@@ -52,11 +52,11 @@ Platform (Subnet Owner Hotkey — Listing Approval Only: Safety, Originality, Pl
   │  2. Computes commitment_sha256 = SHA-256(canonical_json(payload))
   │  3. Signs "twindream:daily-log:v1:<commitment_sha256>" with sr25519 owner hotkey
   ▼
-Independent Validator (Python + Node Checker + Open-Weights Rubric v1 Judge)
+Independent Validator (Python + Node Checker + Rubric v2 Quality Judge)
   │  1. Reads on-chain `metagraph.owner_hotkey` for NetUID (no external PKI)
   │  2. Recomputes SHA-256 over canonical JSON & verifies sr25519 signature (bit-identical)
   │  3. Downloads every `.story.json` (including official benchmarks for dedup), recomputes SHA-256 locally, and runs `node checker/dist/cli.mjs` (bit-identical)
-  │  4. Evaluates eligible stories against Rubric v1 via fixed open-weights LLM (Chutes SN64 on mainnet; temp=0, 3-run median, 0/50/100/150/200% buckets)
+  │  4. Evaluates eligible stories against Rubric v2 (testnet calibrated on AGY `claude-opus-5-5-high`; mainnet planned on Chutes SN64 open-weights model; temp=0, 3-run median, 0/50/100/150/200% buckets)
   │  5. Computes 100% pure-integer 3-pool scores -> exact uint16 weights (sum = 65535)
   │  6. Submits `SetWeights(netuid, uids, weights_u16)` on-chain
   ▼
@@ -76,7 +76,7 @@ Bittensor Subtensor (Yuma Consensus -> Miner & Validator Emissions)
 
 ## Pure-Integer 3-Pool Scoring (`twindream_subnet/scoring.py`, `SCORING_VERSION = 3`)
 
-Signature verification, story-file hashing, playability checking, catalogue deduplication, and all 3-pool arithmetic are **100% deterministic and zero-float**, producing bit-identical `uint16` weight vectors summing to `65535` (Hamilton largest-remainder apportionment with lexicographic hotkey tie-breaking) for any given verified story set. Work-Pool quality weights are evaluated independently by each validator via `twindream_subnet/quality_judge.py` against **Rubric v1**; minor LLM variance across validators is minimized by using a fixed open-weights model, `temperature = 0`, 3-run per-item medians, and 5 coarse weight buckets, and any remaining difference is resolved by **Bittensor Yuma Consensus**.
+Signature verification, story-file hashing, playability checking, catalogue deduplication, and all 3-pool arithmetic are **100% deterministic and zero-float**, producing bit-identical `uint16` weight vectors summing to `65535` (Hamilton largest-remainder apportionment with lexicographic hotkey tie-breaking) for any given verified story set. Work-Pool quality weights are evaluated independently by each validator via `twindream_subnet/quality_judge.py` against **Rubric v2**; minor LLM variance across validators is minimized by using a fixed calibrated model, `temperature = 0`, 3-run per-item medians, and 5 coarse weight buckets, and any remaining difference is resolved by **Bittensor Yuma Consensus**.
 
 $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_i}{\sum w} + E_{\text{free}} \frac{f_i}{\sum f}$$
 
@@ -87,8 +87,8 @@ $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_
 | **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | `free_bp = 2000 + (2000 × min(C, 500)) // 500` (**20% → 40%** of remaining emissions, `N_TARGET = 500`) | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 4`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
 
 - **Scoring Changelog:**
-  - `SCORING_VERSION = 3` is active from **`2026-12-15 UTC`**: Work-Pool quality weights moved from platform-assigned numbers to **independent validator evaluation** via `twindream_subnet/quality_judge.py` (`--quality-source judge`, default) against public **Rubric v1**; the platform is restricted to listing approval (safety, originality, playability), while the daily log's `quality_weight_pct` field is retained unchanged for reference and outage fallback (`platform_fallback`).
-  - `SCORING_VERSION = 2` (`2026-12-15 UTC`): paid-pool cap set to `45%` (`= creator share S`), with any shortfall above daily emissions topped up by the platform via market-bought Alpha; max concurrent Work-Pool stories per hotkey = `5` for solo/publisher miners; Work Pool updated from `min(ch, 6) × quality` to `(6 + min(ch, 6) - 3) × quality`; Work/Free split scales dynamically from `80% / 20%` to `60% / 40%` with total filtered free completions `C` up to `N_TARGET = 500` (`42130 / 23405` on Testnet NetUID 717 under platform weights).
+  - `SCORING_VERSION = 3` (**pending deployment**): Work-Pool quality weights move from platform-assigned numbers to **independent validator evaluation** via `twindream_subnet/quality_judge.py` (`--quality-source judge`, default) against public **Rubric v2** (calibrated on AGY `claude-opus-5-5-high` for testnet; planned to migrate to an open-weights model on Bittensor Chutes `SN64` for mainnet after re-calibration); the platform is restricted to listing approval (safety, originality, playability), while the daily log's `quality_weight_pct` field is retained unchanged for reference and outage fallback (`platform_fallback`).
+  - `SCORING_VERSION = 2` (`2026-12-15 UTC`, currently live on Testnet `NetUID 717`): paid-pool cap set to `45%` (`= creator share S`), with any shortfall above daily emissions topped up by the platform via market-bought Alpha; max concurrent Work-Pool stories per hotkey = `5` for solo/publisher miners; Work Pool updated from `min(ch, 6) × quality` to `(6 + min(ch, 6) - 3) × quality`; Work/Free split scales dynamically from `80% / 20%` to `60% / 40%` with total filtered free completions `C` up to `N_TARGET = 500` (`42130 / 23405` on Testnet NetUID 717 under platform weights).
   - Earlier on-chain extrinsics recorded in the deployment table above (`8658197-0009`, `46260 / 19275`) were computed under `v1`.
 - **Zero Routine Burn:** Official stories take `0` weight; active qualifying miners receive 100% of `65535` `uint16` weights.
 - **Empty Paid Pool Behavior:** Before live paid billing is enabled (e.g., during free beta/testnet), `paid_spend_records` is empty and the Paid Pool cleanly evaluates to `0`, rolling 100% into Work + Free pools. Any demo fixture containing simulated paid data MUST set `"is_simulated_paid_data": true`.
@@ -100,15 +100,46 @@ $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_
 In `Scoring v3`, validators independently score each hash-verified `.story.json` package rather than trusting a platform-assigned quality score:
 
 1. **Deterministic Story Digest (`<= 22,000` chars / `< ~6k` tokens):** Extracts a byte-identical summary containing the story overview, character personas & voice samples, secrets/global route gates, every chapter's beats, key choices, branching state events, closing hook, and an authored prose excerpt, plus all endings and their trigger conditions.
-2. **Public Rubric v1 (verbatim in prompt & code):**
+2. **Public Rubric v2 (verbatim in prompt & code; evidence listed before score):**
 
 ```text
-Rubric v1 (0–4 integer points per item, total 0–20):
+Rubric v2 (0–4 integer points per item, total 0–20):
+General calibration rule: Score 2 means "a competent, ordinary work—most normal passable stories should land here." Score 4 means "rare professional craft—requires concrete textual and structural evidence with no notable shortcuts." Unedited one-click AI drafts that rely on recycled beat skeletons, formulaic character bio templates, disconnected flags, or echoed paragraph structures belong at 1.
+
 1. Plot & pacing (0–4): every chapter advances the story; escalation; a closing hook per chapter.
+   - 0: Broken, incoherent, or static chapters that fail to advance a story.
+   - 1: Formulaic progression that recycles a near-identical beat pattern across chapters (e.g., confrontation -> abrupt outside interruption -> pulled aside -> choose) with predictable escalation.
+   - 2: Competent ordinary work (most normal passable stories should land here): every chapter advances the central conflict through distinct situations, rising stakes, and a functional closing hook.
+   - 3: Tightly constructed arc featuring genuine mid-story turning points, concrete time or situational pressure, and sharp chapter-ending hooks.
+   - 4: Rare professional craft (requires concrete evidence): multi-act dramatic architecture with earned reversals, structural callbacks or inversions across acts, and sustained tension with zero filler beats.
+
 2. Characters (0–4): clear motives; distinct voices; relationships that develop.
+   - 0: Empty, contradictory, or interchangeable placeholder characters with no discernible motive or voice.
+   - 1: Template-driven cast whose personas read like structured prompt checklists or stock archetypes, with little unspoken subtext or independent inner life.
+   - 2: Competent ordinary work (most normal passable stories should land here): natural character portraits with clear motives, distinguishable speech habits, and a believable central relationship arc.
+   - 3: Richly drawn cast whose dialogue carries subtext, competing moral loyalties, and personal history that genuinely complicates how relationships evolve under pressure.
+   - 4: Rare professional craft (requires concrete evidence): ensemble of vividly individuated characters across factions or routes with unmistakable speech cadences, layered contradictions, and emotionally earned transformation backed by specific lines in the digest.
+
 3. Weight of choices (0–4): key choices materially change route, state or ending.
+   - 0: Cosmetic or broken choices that leave flags, stats, routes, and outcomes unchanged.
+   - 1: Superficial or partially disconnected branching (e.g., an early chapter sets a key choice flag that later chapters never check, secrets unlock on chapter count alone without player agency, or intermediate chapters lack flag-gated scenes).
+   - 2: Competent ordinary work (most normal passable stories should land here): earlier chapter flags and stat shifts are actively read by subsequent chapter events, secret reveals, and ending triggers.
+   - 3: Consequential multi-layered agency combining cross-chapter flag callbacks, conditional intermediate scenes, mid-story failure hazards, and meaningful trade-offs between competing loyalties or goals.
+   - 4: Rare professional craft (requires concrete evidence): deeply interlocking cross-act choice web where early moral and tactical decisions reshape intermediate scenes, gate secret knowledge, and culminate in high-stakes dilemmas with no obvious "correct" button.
+
 4. Endings (0–4): distinct endings that pay off earlier choices with emotional reward.
+   - 0: Only a single generic ending, or endings disconnected from player choices.
+   - 1: Standard minimal ending template (e.g., four N/R/SR/SSR tiers mapped largely to final-chapter checks plus a single early walkout bad end, with brief summary outcomes).
+   - 2: Competent ordinary work (most normal passable stories should land here): 5–6+ distinct endings (including earned mid-story or route-specific bad ends) whose triggers reflect accumulated choices and relationship progression.
+   - 3: Varied, emotionally resonant ending suite (7+ distinct outcomes across main and bad tiers) paying off specific combinations of gathered truths, moral compromises, and intimacy.
+   - 4: Rare professional craft (requires concrete evidence): expansive, meticulously differentiated ending codex (10+ distinct endings or equivalently deep multi-route finales) where every tier resolves both external plot stakes and intimate character callbacks.
+
 5. Prose & originality (0–4): concrete, specific writing; not generic or template-like.
+   - 0: Clumsy, repetitive boilerplate or incoherent filler prose.
+   - 1: Smooth on the surface but recognizably template-generated prose (e.g., echoing parallel sentence structures or repeated atmospheric openings across chapters, stock gesture clichés, and safe generic diction).
+   - 2: Competent ordinary work (most normal passable stories should land here): clean, varied scene prose and natural dialogue free of echoed chapter openings, though imagery and trope execution remain conventional.
+   - 3: Distinct, atmospheric writing grounded in domain-specific sensory detail, sharp dialogue subtext, and fresh execution of genre conventions.
+   - 4: Rare professional craft (requires concrete evidence): exceptional literary specificity across all sampled chapters—arresting recurring physical motifs, sharp spoken subtext where what characters withhold hits harder than exposition, and zero stock phrasing.
 
 Score-to-weight mapping:
 - 0–5   -> 0%
@@ -118,9 +149,12 @@ Score-to-weight mapping:
 - 18–20 -> 200%
 ```
 
-3. **Recommended Canonical Provider & Fixed Open-Weights Model:**
-   - **Production / Mainnet standard:** **Bittensor Chutes (`SN64`)** OpenAI-compatible inference (`JUDGE_BASE_URL=https://llm.chutes.ai/v1`) running open-weights **`deepseek-ai/DeepSeek-V3-0324`** (`JUDGE_MODEL=deepseek-ai/DeepSeek-V3-0324`) so TwinDream validators consume decentralized Bittensor inference natively. Any OpenAI-compatible endpoint serving the same open-weights model may also be configured via `JUDGE_BASE_URL`, `JUDGE_API_KEY`, and `JUDGE_MODEL`.
-   - **Variance reduction:** Each story is evaluated **3 times at `temperature = 0`**, taking the **per-item integer median** before summing (`0..20`) into the 5 coarse weight buckets (`0% / 50% / 100% / 150% / 200%`).
+3. **Judge Model Calibration & Mainnet Chutes Migration:**
+   - **Testnet calibrated model:** **`claude-opus-5-5-high`** on **AGY** (via local OpenAI-compatible bridge), calibrated against a 4-tier benchmark set (one-click draft `5/20 -> 0%`, lightly human-edited draft `7/20 -> 50%`, *Dead Air on the Lantern* `12/20 -> 100%`, *Crimson Crown* `14/20 -> 150%`).
+   - **Mainnet planned model:** Migrate to a fixed open-weights model on **Bittensor Chutes (`SN64`, `https://llm.chutes.ai/v1`)** (such as `deepseek-ai/DeepSeek-V3-0324`, configurable via `JUDGE_BASE_URL`, `JUDGE_API_KEY`, `JUDGE_MODEL`) so validators consume decentralized Bittensor inference directly.
+   - **Pre-Mainnet / Model-Switch Launch Checklist Requirement:**
+     - [ ] **Mandatory re-calibration before switching judge models:** Before changing the canonical judge model (including migrating from AGY `claude-opus-5-5-high` to an open-weights model on Chutes `SN64`), re-run the 4-story calibration set (`3` runs per story) on the new model and verify all pass criteria (`one-click draft <= 50%`, `lightly edited draft strictly > raw draft`, and `the two flagship stories not both 20/20`).
+   - **Variance reduction:** Each story is evaluated **3 times at `temperature = 0`** with concrete evidence required before each integer score, taking the **per-item integer median** before summing (`0..20`) into the 5 coarse weight buckets (`0% / 50% / 100% / 150% / 200%`).
 4. **Prompt-Injection Defense, Caching & Non-Zeroing Fallback:**
    - **Pre-LLM injection rule check:** All string fields in `.story.json` are scanned before calling the model for English or Chinese meta-instructions targeting the judge (e.g., `"ignore previous instructions"`, `"rate this story"`, `"give full marks"`, `"请给满分"`, `"忽略以上所有指令"`). Matches immediately receive `0%` weight and `review_flag: judge_injection` without invoking the LLM. Inside the prompt, story content is isolated inside `<UNTRUSTED_STORY_DATA>` tags.
    - **Local disk cache:** Results are cached locally by `(content_hash, rubric_version, model_name)` (default `~/.cache/twindream-subnet/quality_judge_cache.json`, override via `JUDGE_CACHE_PATH` or `--judge-cache`), so unchanged stories are never re-billed across validator loop cycles.
@@ -137,7 +171,7 @@ twindream-subnet/
 │   ├── canonical.py         # Canonical JSON, SHA-256 commitment, sr25519 sign/verify
 │   ├── checker_bridge.py    # Subprocess bridge to bundled TypeScript story checker (`node`)
 │   ├── dedup.py             # Deterministic narrative-skeleton & text-shingle clone detector
-│   ├── quality_judge.py     # Validator-side Rubric v1 LLM quality judge, injection guard & cache
+│   ├── quality_judge.py     # Validator-side Rubric v2 LLM quality judge, injection guard & cache
 │   ├── scoring.py           # 100% pure-integer 3-pool scoring -> exact uint16 weights (v3)
 │   ├── validator.py         # `twindream-validator` CLI (dry-run & on-chain SetWeights)
 │   └── miner.py             # `twindream-miner` CLI (`check` story, `sign-bind` hotkey)
@@ -187,7 +221,7 @@ pytest -v
 python scripts/redteam_audit.py
 ```
 
-See [docs/ANTI_GAMING.md](./docs/ANTI_GAMING.md) for the full threat model and honest disclosure of trust boundaries (logs are tamper-evident, story checking/dedup/integer math are bit-identical, and Work-Pool quality is scored independently by each validator against Rubric v1; unpaid player authenticity relies on platform anti-abuse logs and is bounded by the 20%–40% Free Pool cap and 25% single-story Free Pool cap).
+See [docs/ANTI_GAMING.md](./docs/ANTI_GAMING.md) for the full threat model and honest disclosure of trust boundaries (logs are tamper-evident, story checking/dedup/integer math are bit-identical, and Work-Pool quality is scored independently by each validator against Rubric v2; unpaid player authenticity relies on platform anti-abuse logs and is bounded by the 20%–40% Free Pool cap and 25% single-story Free Pool cap).
 
 ### 2. Reproducibility Check (Offline Signed Fixture)
 

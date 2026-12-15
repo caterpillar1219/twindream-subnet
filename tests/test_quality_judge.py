@@ -38,7 +38,10 @@ def _load_sample_story() -> dict[str, Any]:
 
 def _json_reply(scores: tuple[int, int, int, int, int], tag: str = "run") -> str:
     payload = {
-        key: {"score": scores[idx], "rationale": f"{key} rationale ({tag}, score={scores[idx]})."}
+        key: {
+            "evidence": f"{key} evidence ({tag}, score={scores[idx]}).",
+            "score": scores[idx],
+        }
         for idx, key in enumerate(DIMENSION_KEYS)
     }
     return json.dumps(payload)
@@ -195,6 +198,7 @@ def test_prompt_injection_rule_precheck_english_and_chinese(tmp_path: Path):
 
 
 def test_local_cache_hit_skips_llm_until_hash_or_model_changes(tmp_path: Path):
+    assert RUBRIC_VERSION == "v2"
     story = _load_sample_story()
     story_hash = compute_payload_commitment(story)
     cache = JudgeCache(tmp_path / "judge_cache.json")

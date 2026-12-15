@@ -70,7 +70,8 @@ All items below take effect once paid billing launches and `bound_story_net_reve
 
 ### Pre-Paid-Launch Operational Checklist (*pre-paid-launch design*)
 
-Before enabling real paid top-ups on mainnet:
+Before enabling real paid top-ups / migrating judge inference on mainnet:
+- [ ] Re-run the 4-story Rubric v2 calibration suite (`3` runs per story) before switching the validator quality-judge model (e.g., migrating from testnet AGY `claude-opus-5-5-high` to an open-weights model on Bittensor Chutes `SN64`) and verify all pass criteria (`1-click draft <= 50%`, `lightly edited draft strictly > raw draft`, and `the two flagship stories not both 20/20`).
 - [ ] Open corporate exchange account (complete one-time company KYB and whitelist payout address).
 - [ ] Provision dedicated capped payout `coldkey` (isolated from owner `coldkey` and main treasury; evaluate staking/transfer-only Bittensor proxy restrictions).
 - [ ] Implement automated `T+1` top-up settlement job (`hotkey -> coldkey` metagraph snapshot, \$10 threshold aggregation, split AMM stake-buys + `transfer_stake` / optional `USDT`, and next-day log tx-hash recording).
