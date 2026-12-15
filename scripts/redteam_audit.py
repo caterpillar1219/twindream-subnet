@@ -290,7 +290,7 @@ def attack_4_platform_draft_and_missing_art_spam() -> AttackReport:
 
 
 def attack_5_hotkey_story_flood_and_chapter_padding() -> AttackReport:
-    """Flooding 10 stories on 1 hotkey + 20 chapters per story is capped at 3 stories x 9 units (6 chapters)."""
+    """Flooding 10 stories on 1 hotkey + 20 chapters per story is capped at 5 stories x 9 units (6 chapters)."""
     stories = {
         f"flood_{i}": _mk_story(f"flood_{i}", "5Flooder", qualified_chapters=20, quality_weight_pct=100)
         for i in range(10)
@@ -298,13 +298,13 @@ def attack_5_hotkey_story_flood_and_chapter_padding() -> AttackReport:
     stories["honest"] = _mk_story("honest", "5Honest", qualified_chapters=6, quality_weight_pct=100)
     res = score_daily_log(_base_log(), stories, commitment_sha256="atk5")
     # v2 Work formula: (6 + min(ch, 6) - 3) * q_pct -> 6+ ch = 9 units.
-    # Flooder capped at 3 * 9 * 100 = 2700 pts; honest = 9 * 100 = 900 pts -> 3:1 ratio (75%/25%)
-    passed = res.total_work_points == 3600 and res.weights_u16["5Honest"] == 16384
+    # Flooder capped at 5 * 9 * 100 = 4500 pts; honest = 9 * 100 = 900 pts -> 5:1 ratio (54613 : 10922)
+    passed = res.total_work_points == 5400 and res.weights_u16["5Honest"] == 10922
     return AttackReport(
         name="5. Single-Hotkey Story Flooding (10 stories x 20 chapters)",
         passed=passed,
         summary=(
-            f"10x20=200 submitted chapters capped strictly to 3 stories x 9 max units (total_work_points={res.total_work_points}, "
+            f"10x20=200 submitted chapters capped strictly to 5 stories x 9 max units (total_work_points={res.total_work_points}, "
             f"honest keeps {res.weights_u16['5Honest'] * 100 // U16_MAX}%)."
         ),
     )

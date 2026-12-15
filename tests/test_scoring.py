@@ -101,35 +101,39 @@ def test_official_draft_art_chapters_and_30d_exclusions():
     assert sum(res.weights_u16.values()) == U16_MAX
 
 
-def test_work_pool_v2_base_plus_chapter_bonus_and_max_3_stories_per_hotkey():
+def test_work_pool_v2_base_plus_chapter_bonus_and_max_5_stories_per_hotkey():
     assert SCORING_VERSION == 2
     stories = {
-        # v2 Work formula: (6 + min(ch, 6) - 3) * quality_weight_pct
-        # Miner A has 4 valid stories:
+        # v2 Work formula: (6 + min(ch, 6) - 3) * quality_weight_pct, top 5 stories per hotkey
+        # Miner A has 6 valid stories:
         #   a1: 8 ch -> capped to 6 -> (6+6-3)*100 = 900
-        #   a2: 5 ch -> (6+5-3)*100 = 800
-        #   a3: 4 ch -> (6+4-3)*100 = 700
-        #   a4: 3 ch -> (6+3-3)*100 = 600 (excluded as 4th story on hotkey)
-        # Top 3 for Miner A = 900 + 800 + 700 = 2400
+        #   a2: 6 ch -> (6+6-3)*100 = 900
+        #   a3: 5 ch -> (6+5-3)*100 = 800
+        #   a4: 4 ch -> (6+4-3)*100 = 700
+        #   a5: 4 ch -> (6+4-3)*100 = 700
+        #   a6: 3 ch -> (6+3-3)*100 = 600 (excluded as 6th story on hotkey)
+        # Top 5 for Miner A = 900 + 900 + 800 + 700 + 700 = 4000
         "a1": _story("a1", "5MinerA", qualified_chapters=8, quality_weight_pct=100),
-        "a2": _story("a2", "5MinerA", qualified_chapters=5, quality_weight_pct=100),
-        "a3": _story("a3", "5MinerA", qualified_chapters=4, quality_weight_pct=100),
-        "a4": _story("a4", "5MinerA", qualified_chapters=3, quality_weight_pct=100),
+        "a2": _story("a2", "5MinerA", qualified_chapters=6, quality_weight_pct=100),
+        "a3": _story("a3", "5MinerA", qualified_chapters=5, quality_weight_pct=100),
+        "a4": _story("a4", "5MinerA", qualified_chapters=4, quality_weight_pct=100),
+        "a5": _story("a5", "5MinerA", qualified_chapters=4, quality_weight_pct=100),
+        "a6": _story("a6", "5MinerA", qualified_chapters=3, quality_weight_pct=100),
         # Miner B has 1 story: 5 ch -> (6+5-3)*100 = 800
         "b1": _story("b1", "5MinerB", qualified_chapters=5, quality_weight_pct=100),
     }
     res = score_daily_log(_base_payload(), stories, commitment_sha256="cap")
     assert res.scoring_version == 2
-    assert res.total_work_points == 3200  # 2400 + 800 (a4 excluded, a1 capped at 6 ch -> 9 units)
+    assert res.total_work_points == 4800  # 4000 + 800 (a6 excluded, a1 capped at 6 ch -> 9 units)
     by_id = {b.world_id: b for b in res.story_breakdowns}
-    assert by_id["a4"].work_points == 0
-    assert by_id["a4"].work_ineligible_reason == "exceeds_max_3_stories_per_hotkey"
+    assert by_id["a6"].work_points == 0
+    assert by_id["a6"].work_ineligible_reason == "exceeds_max_5_stories_per_hotkey"
+    assert by_id["a5"].work_points == 700
     assert by_id["a1"].work_points == 900  # 6+ chapters = 9 units (+50% over 3-chapter 6 units)
-    assert by_id["a3"].work_points == 700
-    # 2400:800 = 3:1 ratio -> 49151 : 16384 (sum 65535)
+    # 4000:800 = 5:1 ratio -> 54613 : 10922 (sum 65535)
     assert res.weights_u16["5MinerA"] + res.weights_u16["5MinerB"] == U16_MAX
-    assert res.weights_u16["5MinerA"] == 49151
-    assert res.weights_u16["5MinerB"] == 16384
+    assert res.weights_u16["5MinerA"] == 54613
+    assert res.weights_u16["5MinerB"] == 10922
 
     # Verify 6-ch story earns +50% over 3-ch story (9:6 = 3:2) and live testnet Crimson/Dead Air split
     demo_stories = {

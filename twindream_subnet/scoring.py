@@ -21,7 +21,7 @@ Rules enforced:
 - Empty pools (or excess from the 25% per-story Free Pool cap) roll cleanly into Work Pool.
 - Work Pool eligibility & v2 points: not official, not platform draft, real art (cover +
   >=3 sprites), checker passed with >=3 qualified chapters (capped at 6), within 30 days of
-  approval, quality_weight_pct in [1, 200], and at most 3 active stories per miner hotkey.
+  approval, quality_weight_pct in [1, 200], and at most 5 active stories per miner hotkey.
   Per-story Work units = `(6 + min(qualified_chapters, 6) - 3) * quality_weight_pct`
   (3 ch -> 6x, 4 ch -> 7x, 5 ch -> 8x, 6+ ch -> 9x; 6 chapters earns +50% over 3 chapters).
 - Free-Player Pool sybil filters: email_verified=True, account_age_hours>=72,
@@ -58,7 +58,7 @@ MAX_QUALIFIED_CHAPTERS = 6
 WORK_BASE_UNITS = 6
 MAX_QUALITY_WEIGHT_PCT = 200
 WORK_WINDOW_DAYS = 30
-MAX_WORK_STORIES_PER_HOTKEY = 3
+MAX_WORK_STORIES_PER_HOTKEY = 5
 
 SYBIL_MIN_ACCOUNT_AGE_HOURS = 72
 SYBIL_MIN_TURNS_IN_CHAPTER = 4
@@ -386,7 +386,7 @@ def score_daily_log(
             hk = st.miner_hotkey or ""
             work_candidates_by_hotkey.setdefault(hk, []).append((pts, wid))
 
-    # Enforce per-hotkey cap: at most 3 active Work Pool stories per miner hotkey
+    # Enforce per-hotkey cap: at most 5 active Work Pool stories per miner hotkey
     work_points_by_world: dict[str, int] = {wid: 0 for wid in eligible_stories}
     for hk in sorted(work_candidates_by_hotkey.keys()):
         ranked = sorted(work_candidates_by_hotkey[hk], key=lambda item: (-item[0], item[1]))
@@ -394,7 +394,9 @@ def score_daily_log(
             if idx < MAX_WORK_STORIES_PER_HOTKEY:
                 work_points_by_world[wid] = pts
             else:
-                work_ineligible_reason[wid] = "exceeds_max_3_stories_per_hotkey"
+                work_ineligible_reason[wid] = (
+                    f"exceeds_max_{MAX_WORK_STORIES_PER_HOTKEY}_stories_per_hotkey"
+                )
 
     total_work_points = sum(work_points_by_world.values())
     work_scores: dict[str, int] = {wid: 0 for wid in eligible_stories}
