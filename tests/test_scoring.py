@@ -144,7 +144,7 @@ def test_work_pool_v2_base_plus_chapter_bonus_and_max_3_stories_per_hotkey():
     assert sum(demo_res.weights_u16.values()) == U16_MAX
 
 
-def test_paid_pool_55pct_cap_and_max_of_7d_and_spot_price():
+def test_paid_pool_45pct_cap_and_max_of_7d_and_spot_price():
     stories = {
         "w1": _story("w1", "5MinerA", qualified_chapters=4, quality_weight_pct=100),
         "w2": _story("w2", "5MinerB", qualified_chapters=4, quality_weight_pct=100),
@@ -155,9 +155,9 @@ def test_paid_pool_55pct_cap_and_max_of_7d_and_spot_price():
             {"anon_payer_id": "p1", "world_id": "w1", "net_paid_gems": 10_000},  # $100
         ],
     )
-    # Net revenue = $100 -> 55% cap = $55.
-    # Spot = $1.00, 7d avg = $2.00 -> uses max = $2.00 -> 27.5 Alpha.
-    # Daily emissions = 100 Alpha -> E_paid = 27.5% of SCALE = 275_000_000_000.
+    # Net revenue = $100 -> 45% cap (= creator share S) = $45.
+    # Spot = $1.00, 7d avg = $2.00 -> uses max = $2.00 -> 22.5 Alpha.
+    # Daily emissions = 100 Alpha -> E_paid = 22.5% of SCALE = 225_000_000_000.
     market = MarketParams(
         microusd_per_paid_gem=10_000,
         alpha_price_7d_microusd=2_000_000,
@@ -165,13 +165,13 @@ def test_paid_pool_55pct_cap_and_max_of_7d_and_spot_price():
         daily_emissions_alpha_micro=100_000_000,
     )
     res = score_daily_log(payload, stories, commitment_sha256="paid", market=market)
-    assert res.e_paid == 275_000_000_000
+    assert res.e_paid == 225_000_000_000
     assert res.e_free == 0
-    assert res.e_work == SCALE - 275_000_000_000
-    # Miner A gets 27.5% + half of 72.5% = 63.75%; Miner B gets 36.25%
+    assert res.e_work == SCALE - 225_000_000_000
+    # Miner A gets 22.5% + half of 77.5% = 61.25%; Miner B gets 38.75%
     assert sum(res.weights_u16.values()) == U16_MAX
-    assert res.weights_u16["5MinerA"] == 41779
-    assert res.weights_u16["5MinerB"] == 23756
+    assert res.weights_u16["5MinerA"] == 40140
+    assert res.weights_u16["5MinerB"] == 25395
 
 
 def test_free_pool_sybil_filters_dedup_and_25pct_single_story_cap():

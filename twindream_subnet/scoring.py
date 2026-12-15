@@ -9,8 +9,10 @@ Formula (Scoring v2):
 
 Rules enforced:
 - Official flagship stories (`is_official=True`) and unbound stories earn 0.
-- Paid Pool allocated first, capped at 55% of net external USD revenue converted to Alpha
-  at max(7d_avg_price, spot_price), capped at 100% of daily miner emissions.
+- Paid Pool allocated first, capped at 45% (= fixed creator revenue share S) of net external
+  USD revenue converted to Alpha at max(7d_avg_price, spot_price), capped at 100% of daily
+  miner emissions (any shortfall vs. 45% is topped up off-pool by the platform via market-bought
+  Alpha or USDT; no cross-day carry-over).
 - Remaining emissions split dynamically in basis points (`BP_SCALE = 10_000`) based on `C`
   (total filtered, deduplicated free chapter completions across eligible stories before the
   25% single-story cap, with `N_TARGET = 500`):
@@ -45,7 +47,7 @@ U16_MAX = 65535
 BP_SCALE = 10_000
 
 # Protocol constants matching Proposal (v2)
-PAID_REVENUE_CAP_PCT = 55
+PAID_REVENUE_CAP_PCT = 45  # Equals fixed creator revenue share S = 45%
 FREE_BASE_BP = 2_000
 FREE_MAX_BONUS_BP = 2_000
 N_TARGET = 500

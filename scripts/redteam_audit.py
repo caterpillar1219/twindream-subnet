@@ -87,7 +87,7 @@ def _base_log(*, play_records=None, paid_spend_records=None, is_sim=False) -> di
 
 
 def attack_1_wash_trading_paid_pool() -> AttackReport:
-    """Self-spending $100 in Paid Gems must return at most $55 of emissions (strict net loss)."""
+    """Self-spending $100 in Paid Gems must return at most $45 of emissions (strict net loss >= $55)."""
     stories = {
         "honest": _mk_story("honest", "5Honest", qualified_chapters=5, quality_weight_pct=120),
         "washer": _mk_story("washer", "5Washer", qualified_chapters=5, quality_weight_pct=120),
@@ -100,7 +100,7 @@ def attack_1_wash_trading_paid_pool() -> AttackReport:
         ],
     )
     # Daily subnet miner emissions = $200 worth of Alpha (100 Alpha @ $2.00)
-    # Max paid pool return for $100 spend = 55% = $55 = 27.5% of $200 daily emissions
+    # Max paid pool return for $100 spend = 45% (= creator share S) = $45 = 22.5% of $200 daily emissions
     market = MarketParams(
         microusd_per_paid_gem=10_000,
         alpha_price_7d_microusd=2_000_000,
@@ -109,13 +109,13 @@ def attack_1_wash_trading_paid_pool() -> AttackReport:
     )
     res = score_daily_log(log, stories, commitment_sha256="atk1", market=market)
     paid_usd_equiv = (res.e_paid * 200) // SCALE
-    passed = paid_usd_equiv <= PAID_REVENUE_CAP_PCT and res.e_paid == 275_000_000_000
+    passed = paid_usd_equiv <= PAID_REVENUE_CAP_PCT and res.e_paid == 225_000_000_000
     return AttackReport(
         name="1. Paid-Pool Wash Trading + Spot-Dump Arbitrage",
         passed=passed,
         summary=(
-            f"$100 simulated self-spend during 50% spot dip yielded ${paid_usd_equiv} max Paid-Pool emissions "
-            f"(<= ${PAID_REVENUE_CAP_PCT} emissions cap; <= $90 combined with pre-mainnet T+1 cash share)."
+            f"$100 simulated self-spend during 50% spot dip yielded ${paid_usd_equiv} max emissions "
+            f"(strictly <= ${PAID_REVENUE_CAP_PCT} cap; net loss >= $55)."
         ),
     )
 
