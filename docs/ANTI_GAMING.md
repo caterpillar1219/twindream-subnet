@@ -41,7 +41,7 @@ We explicitly separate **post-publication immutability & deterministic rule exec
 
 ## Paid-Pool Settlement & Chargeback Defense Design (Pre-Mainnet Paid Launch)
 
-During the current public free beta / testnet phase, live billing and creator cash revenue share are disabled (`paid_spend_records` is empty and rolls 100% into Work + Free pools). Before enabling real payments on mainnet, the Paid Pool transitions from a blunt 14-day hold to **next-day (`00:05 UTC`) settlement** backed by five layered controls:
+During the current public free beta / testnet phase, live billing is disabled (`paid_spend_records` is empty and rolls 100% into Work + Free pools). Before enabling real payments on mainnet, the Paid Pool transitions from a blunt 14-day hold to **next-day (`00:05 UTC`) settlement** backed by five layered controls:
 
 1. **Fixed 45% Creator Share — Emissions First + Market-Bought Alpha Top-Up (`S = 45%`, *pre-mainnet design*):** At each UTC day's `T+1` (`00:05 UTC`) settlement, each emission-taking story earns a fixed **`45%`** (`S = 45`) of its daily net revenue:
    - **Creator entitlement:** `entitlement_i = net_revenue_i × 45%`.
@@ -54,6 +54,24 @@ During the current public free beta / testnet phase, live billing and creator ca
 5. **Hit-and-Run Chargeback Mitigation (Exact Clawback + Card Ban + Per-Payer Cap + Sunk Registration Costs):**
    - *Threat:* An attacker uploads a throwaway approved story, spends \$100 on their own card, claims `T+1` payout, files a bank chargeback, and abandons the story/account.
    - *Mitigations:* (a) 3DS + non-refundable consent + per-turn consumption logs make bank disputes high-probability losses for the attacker (losing ≥ \$55 per \$100 spent, plus dispute flags); (b) any refunded or disputed spend is clawed back **1:1** from the story's future Paid-Pool points and unpaid top-ups (without slashing honest creators' deposits on third-party buyer refunds, preventing competitor refund-griefing); (c) any disputing `card.fingerprint` is permanently blocked from Paid-Pool eligibility across all accounts; (d) **Alpha submission deposit** *(mainnet design, not yet implemented)*: required on story submission (~3 days of average Work-Pool rewards) and forfeited if the submission is rated `0%` or if the creator abandons the account with unpaid chargeback clawback debt — alongside the non-refundable mainnet `BurnedRegister` fee and the cost of producing a checker-passing, illustrated 3-chapter story; and (e) **Per-payer cap** *(pre-mainnet)*: Each card fingerprint counts for at most 20% of a story's daily paid score, so a story needs at least 5 distinct payers to earn its full paid score. If overall card dispute rates ever exceed safety thresholds, card spend falls back to a delayed settlement window while irreversible crypto remains `T+1`.
+
+### Top-Up Payout Execution (*pre-paid-launch design*)
+
+All items below take effect once paid billing launches and `bound_story_net_revenue × 45%` exceeds daily miner emissions (*pre-paid-launch design*):
+
+1. **Recipient (`coldkey` snapshot on Day `D`):** Day `D`'s top-up is paid to the on-chain `coldkey` that owned the miner `hotkey` bound to that story on Day `D`. When the daily log freezes at `00:05 UTC`, it records the `hotkey -> coldkey` mapping from the subnet metagraph so any validator can verify ownership directly on-chain. Only miners registered on the subnet and actively bound to the story on Day `D` earn Day `D` top-ups.
+2. **Miner deregistration:** Top-ups already earned before deregistration are still paid out in full to the original `coldkey` from Day `D`'s snapshot (never forfeited). After deregistration, subsequent revenue on that story no longer accrues to the deregistered hotkey; once the story rebinds to a new miner under the 24-hour deregistration fallback rule, earnings accrue to the new miner from the effective UTC date.
+3. **On-chain execution (staked Alpha via `transfer_stake`, or optional `USDT`; no fiat payouts):** The `T+1` settlement job aggregates top-ups per `coldkey`, uses the platform's TAO treasury to stake-buy subnet Alpha directly in the subnet liquidity pool under the team validator `hotkey` (executing a real open-market Alpha buy), and uses Bittensor's `transfer_stake` extrinsic to transfer ownership of that staked Alpha to each miner's `coldkey`, writing the transaction hashes into the next day's public log. Miners may opt to receive `USDT` instead; the platform never sends fiat payouts to miners — following the same default staked-Alpha-to-coldkey (+ optional `USDT`) precedent used on mainnet by **Lium (`SN51`)**.
+4. **Minimum payout batching & split buys:** Payouts trigger per `coldkey` once accrued top-ups reach **\$10** (amounts below \$10 roll forward to the next payout). Large Alpha purchases are split into multiple smaller orders spread across the day to reduce AMM price impact.
+5. **Key isolation & fund security:** Automated payouts use a dedicated **payout `coldkey`** funded with at most 1–2 weeks of expected payout volume, strictly separated from the subnet owner `coldkey` and main treasury. Before paid launch, we will evaluate Bittensor proxy accounts to restrict the automated signer's permissions strictly to staking and `transfer_stake` extrinsics.
+6. **USD-to-TAO treasury conversion:** The operating company opens a corporate exchange account (one-time KYB), schedules recurring bank transfers from fiat revenue, buys TAO programmatically via exchange API, and withdraws exclusively to the pre-whitelisted payout wallet address. This pipeline is needed **only** once `revenue × 45%` exceeds 100% of daily miner emissions (until then, native emissions cover the full 45% with zero platform coin purchases), and the same corporate account handles the **25%–30% net-profit Alpha buybacks**.
+
+### Pre-Paid-Launch Operational Checklist (*pre-paid-launch design*)
+
+Before enabling real paid top-ups on mainnet:
+- [ ] Open corporate exchange account (complete one-time company KYB and whitelist payout address).
+- [ ] Provision dedicated capped payout `coldkey` (isolated from owner `coldkey` and main treasury; evaluate staking/transfer-only Bittensor proxy restrictions).
+- [ ] Implement automated `T+1` top-up settlement job (`hotkey -> coldkey` metagraph snapshot, \$10 threshold aggregation, split AMM stake-buys + `transfer_stake` / optional `USDT`, and next-day log tx-hash recording).
 
 ---
 
