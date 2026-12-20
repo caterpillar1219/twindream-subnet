@@ -21,16 +21,17 @@ TwinDream Subnet is live on **Bittensor Testnet (`NetUID 717`)**, verified end-t
 | **UID 3** | Testnet Demo Miner 2 (team-operated) | `5CV3mCeKvd7waLfmjhhxH7dZzyAGW2hY8aYaMhnXbmVHtaqL` | `BurnedRegister`: `8657844-0007` | *Dead Air on the Lantern* (3 ch, `Rubric v2` `15/20 → 133%` → `u16=27847`, `42.49%`); reverted to official benchmark before mainnet |
 | **UID 4** | Testnet Adversarial Demo Miner (team-operated) | `5HTQhZqMRXpsJnEiKuFkYDfGiYqs4fFM2jKgeVKF2DyQJ6FX` | `BurnedRegister`: `8685216-0007` | Live on-chain attack demo (hidden from Discovery, listed on `/subnet`; full art + valid schema + `100%` log fallback): *Static Over the Harbor* (reskinned *Dead Air* clone → zeroed by `dedup.py`) + *The Observatory Cipher* (prompt injection → zeroed by `judge_injection`) → **`u16=0`, `0.0000` incentive on-chain**; frozen before mainnet |
 
-**Verify live in 1 command (zero wallet required):**
+**Verify live on-chain `NetUID 717` weights in 1 command (zero wallet & zero API key required):**
 
 ```bash
 twindream-validator \
   --api-url https://twindream.app \
   --network test \
-  --netuid 717
+  --netuid 717 \
+  --judge-cache fixtures/testnet_quality_judge_cache.json
 ```
 
-*(Reads `metagraph.owner_hotkey` directly from Bittensor Testnet NetUID 717, verifies today's sr25519 log from `https://twindream.app`, downloads all `.story.json` files pinned by SHA-256, runs the canonical TS story checker + dedup + Rubric v2 quality judge—falling back cleanly to the log's backup weight if `JUDGE_API_KEY` is unset—and outputs exact `uint16` weights summing to `65535`.)*
+*(Reads `metagraph.owner_hotkey` directly from Bittensor Testnet NetUID 717, verifies today's sr25519 log from `https://twindream.app`, downloads all `.story.json` files pinned by SHA-256, runs the canonical TS story checker + dedup + prompt-injection rule check, loads the published Rubric v2 judge scores & per-dimension evidence rationales from `fixtures/testnet_quality_judge_cache.json`, and reproduces the **exact live on-chain `uint16` weights** (`37688 / 27847`, `UID 4 = 0`, sum = `65535`). If you omit both `--judge-cache` and `JUDGE_API_KEY`, the validator transparently falls back to the daily log's backup platform weights (`platform_fallback`: `120% / 100%` → `42130 / 23405`, which differs from the live `v3` judge weights on chain until we switch to a publicly callable Bittensor Chutes `SN64` open-weights model before Final/Mainnet).)*
 
 ---
 
@@ -88,7 +89,7 @@ $$\text{score}_i = E_{\text{paid}} \frac{p_i}{\sum p} + E_{\text{work}} \frac{w_
 | **Free-Player Pool** | `1` point per unique verified player completing a chapter for the first time | `free_bp = 2000 + (2000 × min(C, 500)) // 500` (**20% → 40%** of remaining emissions, `N_TARGET = 500`) | Requires `email_verified=true`, `account_age_hours >= 72`, `turns_in_chapter >= 4`; single story capped at **25%** of the Free Pool (excess rolls into Work Pool) |
 
 - **Scoring Changelog:**
-  - `SCORING_VERSION = 3` is active from **`2026-12-15 UTC`**: Work-Pool quality weights moved from platform-assigned numbers to **independent validator evaluation** via `twindream_subnet/quality_judge.py` (`--quality-source judge`, default) against public **Rubric v2** (calibrated on AGY `claude-opus-5-5-high` for testnet, yielding `14/20 -> 120%` on *Crimson Crown* and `15/20 -> 133%` on upgraded *Dead Air* → `u16` weights `37688 / 27847`, `57.51% / 42.49%`; planned to migrate to an open-weights model on Bittensor Chutes `SN64` for mainnet after re-calibration); the platform is restricted to listing approval (safety, originality, playability), while the daily log's `quality_weight_pct` field is retained unchanged for reference and outage fallback (`platform_fallback`).
+  - `SCORING_VERSION = 3` is active from **`2026-12-15 UTC`**: Work-Pool quality weights moved from platform-assigned numbers to **independent validator evaluation** via `twindream_subnet/quality_judge.py` (`--quality-source judge`, default) against public **Rubric v2** (calibrated on AGY `claude-opus-5-5-high` for testnet, yielding `14/20 -> 120%` on *Crimson Crown* and `15/20 -> 133%` on upgraded *Dead Air* → `u16` weights `37688 / 27847`, `57.51% / 42.49%`; planned to migrate to an open-weights model on Bittensor Chutes `SN64` for mainnet after re-calibration); the platform is restricted to listing approval (safety, originality, playability), while the daily log's `quality_weight_pct` field is retained unchanged for reference and outage fallback (`platform_fallback`). Clone (`duplicate_reason`) and prompt-injection (`judge_injection`) stories are excluded from **all three pools** (Paid, Free, and Work) at base eligibility.
   - `SCORING_VERSION = 2` (`2026-12-15 UTC`, superseded by `v3`): paid-pool cap set to `45%` (`= creator share S`), with any shortfall above daily emissions topped up by the platform via market-bought Alpha; max concurrent Work-Pool stories per hotkey = `5` for solo/publisher miners; Work Pool updated from `min(ch, 6) × quality` to `(6 + min(ch, 6) - 3) × quality`; Work/Free split scales dynamically from `80% / 20%` to `60% / 40%` with total filtered free completions `C` up to `N_TARGET = 500` (`42130 / 23405` on Testnet NetUID 717 under platform weights).
   - Earlier on-chain extrinsics recorded in the deployment table above (`8658197-0009`, `46260 / 19275`) were computed under `v1`.
 - **Zero Routine Burn:** Official stories take `0` weight; active qualifying miners receive 100% of `65535` `uint16` weights.
@@ -180,8 +181,9 @@ twindream-subnet/
 ├── docs/
 │   └── ANTI_GAMING.md       # Trust boundaries & 8-attack red-team defense matrix
 ├── fixtures/
-│   ├── sample_daily_log.json   # Signed localnet reproducibility fixture (clearly labeled simulated)
-│   └── sample_story.story.json # Real-schema, TS-checker-passing story fixture for dedup & red-team CI
+│   ├── sample_daily_log.json              # Signed localnet reproducibility fixture (clearly labeled simulated)
+│   ├── sample_story.story.json            # Real-schema, TS-checker-passing story fixture for dedup & red-team CI
+│   └── testnet_quality_judge_cache.json   # Published Rubric v2 judge scores & rationales for exact NetUID 717 weight reproduction
 ├── scripts/
 │   ├── e2e_chain.py            # Unified localnet / testnet deploy, stake, score & SetWeights runner
 │   ├── redteam_audit.py        # 8-attack offline adversarial anti-gaming verification suite
@@ -239,12 +241,12 @@ twindream-validator \
 ### 3. Run Validator Against Live TwinDream & Bittensor Testnet (`NetUID 717`)
 
 ```bash
-# Dry-run (fetches daily log from twindream.app, reads on-chain owner_hotkey from Testnet NetUID 717,
-# verifies sr25519 signature, downloads all .story.json files, runs Node checker + dedup, prints uint16 weights)
+# Dry-run reproducing exact live NetUID 717 v3 weights (zero wallet & zero API key required):
 twindream-validator \
   --api-url https://twindream.app \
   --network test \
-  --netuid 717
+  --netuid 717 \
+  --judge-cache fixtures/testnet_quality_judge_cache.json
 
 # Submit exact uint16 weights on-chain (one-shot)
 twindream-validator \

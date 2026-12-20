@@ -1,0 +1,98 @@
+{
+  "02738e98a828cf6afb6318f6ba45d7b422c0beeb74662e171205356c17788090:v2:claude-opus-5-5-high": {
+    "content_hash": "02738e98a828cf6afb6318f6ba45d7b422c0beeb74662e171205356c17788090",
+    "dimensions": {
+      "characters": {
+        "rationale": "Strengths: the voices are clearly distinct. Rowan's dry broadcaster wit ('The general public happens to be sitting on your stool'; 'Three seconds of silence is a pause. Five is a mistake'). Sera's clipped engineer bluntness ('I don't have opinions. I have readings'). Miriam's warm pressure ('I'm not asking you to lie. I'm asking you to wait'). Miriam is morally grey: the levee bond really would protect the lower town. Sera carries guilt from 2002, and the dead mother Ada complicates Rowan's grief. Rowan's motive (keeping the station alive without becoming a liar, while hiding the near-signed transfer) is clear. Limitations: the personas foll\u2026",
+        "score": 2
+      },
+      "endings": {
+        "rationale": "Strengths: there are seven endings (five main, two bad). Each has an evocative, specific resolution: the last bus with the Harbor playing no voice, signing 'with your hand over his', the low-power wire up the Breakwater mast, the ethics office with a bag 'Rowan lined with his scarf' and Sera explaining splices under oath, and Rowan smoothing the splice join with his thumb on air. The SSR and SR endings depend on accumulated evidence flags, honesty flags, and closeness thresholds. Limitations: the suite follows the standard N/R/SR/SSR tier template. Both bad endings and Off Air trigger on chapter or turn count only, with no flags behind them.\u2026",
+        "score": 2
+      },
+      "plot_and_pacing": {
+        "rationale": "Strengths: each of the three chapters takes place somewhere new and moves the conflict forward. In Ch1 the player finds the DO NOT AIR reel in the studio and vault. In Ch2, during the blackout at the generator hut, Sera reveals the cut strip and Victor Penn's levee-bribe confession. In Ch3, on signing night, the truth about Ada's silence money comes out. A hard deadline (the transfer at midnight on Friday) and the spreading ice outage keep up concrete pressure. The closing hooks work well: the power dies and Rowan counts the static, then the Harbor is the only voice in a dark town, then midnight arrives as Rowan leans in to the microphone. L\u2026",
+        "score": 2
+      },
+      "prose_and_originality": {
+        "rationale": "Strengths: the sensory detail is grounded in the domain: a red ON AIR light that 'buzzes like a trapped wasp', a 'thumb on a fader, as if he were taking its pulse', a 45-degree splice mark, a battery deck, a steel splicing block with white tape, and Sera in 'a dead man's overcoat' who 'looks at your sleeve' and notices green pencil. Counting dead static is a recurring physical motif across all three chapters. The chapter openings are varied rather than echoed. The dialogue carries subtext ('She says you're thinking about it. I didn't know there was an \"it.\"'; 'You went quiet last night\u2026 My mother used to do that'). Limitations: some of the i\u2026",
+        "score": 3
+      },
+      "weight_of_choices": {
+        "rationale": "Strengths: flags carry across chapters for real. The Ch1 tape state (played_for_idris, copied, told_dolores) gates the Ch2 scenes for tracing the splice and owning up. The Ch2 deal state (refused, told_idris, taken) gates the Ch3 scenes: standing by the refusal, the splicing block, or admitting the deal. has_reel and has_tin gate the secrets and the SSR and SR endings. hid_reel and secret_deal lock out the best endings, though owning up can undo them. The central dilemma (exposing the tape could sink the levee bond, while burying it leaves people sleeping below sand) is a real trade-off with no obvious right answer. Limitations: the sec_ada_\u2026",
+        "score": 2
+      }
+    },
+    "fallback_reason": null,
+    "judge_model": "claude-opus-5-5-high",
+    "quality_source": "judge",
+    "quality_weight_pct": 80,
+    "review_flag": null,
+    "rubric_version": "v2",
+    "total_score": 11
+  },
+  "3a05a9478dc9dc37ab08ac585c32da376bcedf0e67efb870c3a9da9a5032379b:v2:claude-opus-5-5-high": {
+    "content_hash": "3a05a9478dc9dc37ab08ac585c32da376bcedf0e67efb870c3a9da9a5032379b",
+    "dimensions": {
+      "characters": {
+        "rationale": "Strengths: Cassian is morally layered. He knowingly sealed forged papers so that only he could stay the execution, and he left the heroine's father in Varek's prison as bait, arriving 'four minutes late'. His dialogue carries subtext ('I counted the room. It is the farthest I can reach in time'). Edric is specific: a crushed right hand, a crooked left-handed letter, and he 'refuses to forgive Cassian'. Marr's line 'Nobody has ever sat on his right' shows character through economy. The heroine's loyalties to her father and to Cassian really do conflict, especially at the Ch5 testimony. Limitations: The supporting cast reads like a checklist.\u2026",
+        "score": 3
+      },
+      "endings": {
+        "rationale": "Strengths: There are 11 endings: 4 main (N/R/SR/SSR) and 7 bad, one tied to each chapter plus regicide. Several pay off specific combinations of choices. SSR 'Crown of Two Storms' needs proofs plus truthful testimony, and it inverts the 'I don't kneel' line. SR 'Sovereign of Shadows' pays off perjury ('You lied for me once... now I will make it true'). R keeps page 47 'so we both remember'. Two Nooses pays off the signed Varek contract. Crown of Ash pays off weak evidence at the coronation. Bad ends are tied to specific places and moments: nightshade tea, the blizzard Marr warned about, the bolted-oak 'bird' ending. Limitations: The main tie\u2026",
+        "score": 3
+      },
+      "plot_and_pacing": {
+        "rationale": "Strengths: Each of the six chapters happens in a different setting and moves the story forward: the bargain, the Council and the tea plus the hunt for the page, the masquerade and the assassination, the Seal confession, the trial, and the coronation. Each chapter has a clear deadline or pressure: 'before the decree prints at dawn', 'Get page 47 before midnight', 'In seven days we will have a coronation', and the bargain ending at midnight. There are real turning points. In Ch3, Cassian takes the dagger and the signature 'Examined and sealed. C. V' is found. In Ch4, the hero is revealed to have sealed the forged decree and left the father as\u2026",
+        "score": 3
+      },
+      "prose_and_originality": {
+        "rationale": "Strengths: The excerpts from Ch2 to Ch6 are concrete and controlled: 'By morning the whole Keep knows your name, and nobody will say it'; 'a raven stitched inside the collar where only you would find it'; 'Five hundred candles and not one honest face'; 'humble as a knife in a drawer'; 'They have taken the gloves from him... done so that you would see it'. Physical motifs recur: gloves and burns, the signet ring kept over his heart, the counted 'three steps', and handwriting 'straight as a verdict'. Chapter openings vary rather than echoing each other. Limitations: The Ch1 opening relies on stock dark-romance clich\u00e9s ('voice calm enough to fr\u2026",
+        "score": 3
+      },
+      "weight_of_choices": {
+        "rationale": "Strengths: Later checks read many flags: term, told_truth, perrin_status/proof_perrin, saved_him, page47_version, testimony (truth/lie/denounce), returned, proof_page/proof_edric, varek_contract, spared_cassian_life. The SSR ending requires 2 of 3 proof flags plus testimony=truth and told_truth. SR requires testimony=lie plus obsession\u226565. R forbids denounce and requires affection\u226560. In Ch5, the lie path forbids varek_contract, and Two Nooses pays off an earlier signed contract. The Ch6 stay of execution is gated on testimony=denounce. The Ch6 proof inventory depends on what the player gathered earlier. There are hazards in the middle of th\u2026",
+        "score": 2
+      }
+    },
+    "fallback_reason": null,
+    "judge_model": "claude-opus-5-5-high",
+    "quality_source": "judge",
+    "quality_weight_pct": 120,
+    "review_flag": null,
+    "rubric_version": "v2",
+    "total_score": 14
+  },
+  "576c20e72d44a2ff8b565e2386c1869303be4f58df465870a2da6cff2d3a0a9a:v2:claude-opus-5-5-high": {
+    "content_hash": "576c20e72d44a2ff8b565e2386c1869303be4f58df465870a2da6cff2d3a0a9a",
+    "dimensions": {
+      "characters": {
+        "rationale": "Strengths: All three characters have distinct voices and motives. Wren speaks in clipped, technical lines ('I don't have opinions. I have readings.' / 'Hold this. Don't talk. Talk later.'). Idris has a dry, broadcaster's wit ('The general public happens to be sitting on your stool'; 'Three seconds of silence is a pause. Five is a mistake.'). Dolores is warmly menacing ('I'm not asking you to lie. I'm asking you to wait.'). The antagonist is morally grey: she pays the station's bills and wants a levee bond that really would protect the low town, while burying her family's bribe. Past history complicates the present. Wren cut the tape as a fav\u2026",
+        "score": 3
+      },
+      "endings": {
+        "rationale": "Strengths: There are seven distinct endings: five main and two bad. They cover very different outcomes: signing and leaving (Off Air), signing together and staying complicit (Night Shift), refusing and running a pirate low-power signal (Low Power, 'a wire up the old mast on Hilltop Road'), taking the tape to the state ethics office (Chain of Custody, with 'a bag Idris lined with his scarf' and Wren testifying under oath), broadcasting the tape (Ada's Hour, 'smooths the join with his thumb'), erasing the tape (Magnetic Silence), and a half-made accusation on air (Hot Mic). The top ending requires both evidence pieces, no hidden reel, no secre\u2026",
+        "score": 3
+      },
+      "plot_and_pacing": {
+        "rationale": "Strengths: Each of the three chapters is set somewhere different and moves the story forward. Chapter 1 is the studio and the vault, where the player finds the reel. Chapter 2 is the blackout at the generator hut, where the missing four minutes reveal Arthur Voss's levee bribe. Chapter 3 is the night of the signing, with Ada's silence money and the final broadcast choice. The pressure is concrete: the transfer is due at midnight on Friday, the ice takes the power one street at a time, and in Chapter 3 the decision has to be made within one record. The cut-tape reveal in the dark works as a real mid-story turning point. The chapter-ending hoo\u2026",
+        "score": 3
+      },
+      "prose_and_originality": {
+        "rationale": "Strengths: The prose is concrete and grounded in radio and tape work: 'The red ON AIR light buzzes like a trapped wasp'; 'a thumb on a fader, as if he were taking its pulse'; 'reads the weather to three hundred people who cannot see him'; Wren 'in a headlamp and a dead man's overcoat'; the 45-degree splice mark; the battery deck; Ada's steel splicing block; 'the papers signed on every line but one, with a pen across them.' Counting dead air works as a recurring physical motif. The dialogue holds back more than it explains ('She says you're thinking about it. I didn't know there was an \"it.\"'; 'You went quiet last night\u2026 My mother used to do\u2026",
+        "score": 3
+      },
+      "weight_of_choices": {
+        "rationale": "Strengths: Flags carry across chapters in a real way. The Chapter 1 tape flag (played_for_idris, told_dolores or copied) decides which Chapter 2 scenes are available: tracing the splice together, owning up to the copy, or apologising for telling Dolores. Owning up clears hid_reel, so the player can recover from a bad early choice. The Chapter 2 deal flag (refused, told_idris or taken) decides which Chapter 3 scenes appear: standing by the refusal, the splicing block, or admitting the deal. The has_tin flag gates the secret about the cut tape. The ending triggers combine has_reel, has_tin, hid_reel, secret_deal and the closeness stat. The tra\u2026",
+        "score": 3
+      }
+    },
+    "fallback_reason": null,
+    "judge_model": "claude-opus-5-5-high",
+    "quality_source": "judge",
+    "quality_weight_pct": 133,
+    "review_flag": null,
+    "rubric_version": "v2",
+    "total_score": 15
+  }
+}

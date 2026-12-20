@@ -467,3 +467,20 @@ def test_validator_quality_source_judge_overrides_log_platform_weight(tmp_path: 
         quality_source="platform",
     )
     assert res_plat.weights_u16 == {"5MinerA": 32768, "5MinerB": 32767}
+
+
+def test_published_testnet_judge_cache_fixture_is_valid():
+    fixture_path = Path(__file__).resolve().parent.parent / "fixtures" / "testnet_quality_judge_cache.json"
+    assert fixture_path.exists()
+    cache = JudgeCache(fixture_path)
+    # Crimson Crown (14/20 -> 120%) & Dead Air on the Lantern (15/20 -> 133%)
+    crimson = cache.get_any_model_for_hash(
+        "3a05a9478dc9dc37ab08ac585c32da376bcedf0e67efb870c3a9da9a5032379b", "v2"
+    )
+    dead_air = cache.get_any_model_for_hash(
+        "576c20e72d44a2ff8b565e2386c1869303be4f58df465870a2da6cff2d3a0a9a", "v2"
+    )
+    assert crimson is not None and crimson.total_score == 14 and crimson.quality_weight_pct == 120
+    assert dead_air is not None and dead_air.total_score == 15 and dead_air.quality_weight_pct == 133
+    assert crimson.dimensions is not None and len(crimson.dimensions) == 5
+    assert dead_air.dimensions is not None and len(dead_air.dimensions) == 5

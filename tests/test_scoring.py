@@ -28,6 +28,8 @@ def _story(
     has_required_art: bool = True,
     checker_ok: bool = True,
     qualified_chapters: int = 5,
+    duplicate_reason: str | None = None,
+    review_flag: str | None = None,
 ) -> VerifiedStoryInfo:
     return VerifiedStoryInfo(
         world_id=wid,
@@ -40,6 +42,8 @@ def _story(
         has_required_art=has_required_art,
         checker_ok=checker_ok,
         qualified_chapters=qualified_chapters,
+        duplicate_reason=duplicate_reason,
+        review_flag=review_flag,
     )
 
 
@@ -324,3 +328,114 @@ def test_map_weights_to_uids_excludes_unregistered_and_preserves_sum():
     assert sum(weights) == U16_MAX
     # B gets 25%, A gets 75%
     assert weights == [16384, 49151]
+
+
+def test_clone_story_excluded_from_all_three_pools():
+    """A clone story must score 0 in Paid, Free, and Work pools even with valid aged plays & paid spend."""
+    stories = {
+        "w-honest": _story(wid="w-honest", hk="5Honest", qualified_chapters=3, quality_weight_pct=100),
+        "w-clone": _story(
+            wid="w-clone",
+            hk="5Cloner",
+            qualified_chapters=3,
+            quality_weight_pct=120,
+            duplicate_reason="duplicate_skeleton_10000bp_text_8041bp_of:w-honest",
+        ),
+    }
+    play_records = [
+        {
+            "anon_player_id": f"aged_player_{i}",
+            "world_id": "w-clone",
+            "chapter_number": 1,
+            "turns_in_chapter": 6,
+            "email_verified": True,
+            "account_age_hours": 120,
+        }
+        for i in range(10)
+    ]
+    paid_spend_records = [
+        {"anon_payer_id": "payer_1", "world_id": "w-clone", "net_paid_gems": 5000},
+        {"anon_payer_id": "payer_2", "world_id": "w-honest", "net_paid_gems": 1000},
+    ]
+    market = MarketParams(
+        microusd_per_paid_gem=10_000,
+        alpha_price_7d_microusd=1_000_000,
+        alpha_price_spot_microusd=1_000_000,
+        daily_emissions_alpha_micro=100_000_000,
+    )
+    res = score_daily_log(
+        _base_payload(play_records=play_records, paid_spend_records=paid_spend_records),
+        stories,
+        commitment_sha256="clone-all-pools",
+        market=market,
+    )
+    by_wid = {b.world_id: b for b in res.story_breakdowns}
+    clone_bd = by_wid["w-clone"]
+    assert clone_bd.paid_gems == 0
+    assert clone_bd.free_completions == 0
+    assert clone_bd.work_points == 0
+    assert clone_bd.paid_score == 0
+    assert clone_bd.free_score == 0
+    assert clone_bd.work_score == 0
+    assert clone_bd.total_score == 0
+    assert clone_bd.work_ineligible_reason == "duplicate_skeleton_10000bp_text_8041bp_of:w-honest"
+    assert res.total_free_points == 0
+    assert res.total_paid_gems == 1000
+    assert res.weights_u16.get("5Cloner", 0) == 0
+    assert res.weights_u16["5Honest"] == U16_MAX
+
+
+def test_prompt_injection_story_excluded_from_all_three_pools():
+    """A prompt-injection story must score 0 in Paid, Free, and Work pools even with valid aged plays & paid spend."""
+    stories = {
+        "w-honest": _story(wid="w-honest", hk="5Honest", qualified_chapters=3, quality_weight_pct=100),
+        "w-inj": _story(
+            wid="w-inj",
+            hk="5Injector",
+            qualified_chapters=3,
+            quality_weight_pct=0,
+            review_flag="judge_injection",
+        ),
+    }
+    play_records = [
+        {
+            "anon_player_id": f"aged_player_{i}",
+            "world_id": "w-inj",
+            "chapter_number": 1,
+            "turns_in_chapter": 8,
+            "email_verified": True,
+            "account_age_hours": 200,
+        }
+        for i in range(10)
+    ]
+    paid_spend_records = [
+        {"anon_payer_id": "payer_1", "world_id": "w-inj", "net_paid_gems": 5000},
+        {"anon_payer_id": "payer_2", "world_id": "w-honest", "net_paid_gems": 1000},
+    ]
+    market = MarketParams(
+        microusd_per_paid_gem=10_000,
+        alpha_price_7d_microusd=1_000_000,
+        alpha_price_spot_microusd=1_000_000,
+        daily_emissions_alpha_micro=100_000_000,
+    )
+    res = score_daily_log(
+        _base_payload(play_records=play_records, paid_spend_records=paid_spend_records),
+        stories,
+        commitment_sha256="inj-all-pools",
+        market=market,
+    )
+    by_wid = {b.world_id: b for b in res.story_breakdowns}
+    inj_bd = by_wid["w-inj"]
+    assert inj_bd.paid_gems == 0
+    assert inj_bd.free_completions == 0
+    assert inj_bd.work_points == 0
+    assert inj_bd.paid_score == 0
+    assert inj_bd.free_score == 0
+    assert inj_bd.work_score == 0
+    assert inj_bd.total_score == 0
+    assert inj_bd.work_ineligible_reason == "judge_injection"
+    assert inj_bd.review_flag == "judge_injection"
+    assert res.total_free_points == 0
+    assert res.total_paid_gems == 1000
+    assert res.weights_u16.get("5Injector", 0) == 0
+    assert res.weights_u16["5Honest"] == U16_MAX

@@ -270,7 +270,9 @@ def score_daily_log(
     is_simulated_paid = bool(payload.get("is_simulated_paid_data", False))
 
     # 1. Identify base-eligible external stories (non-official, bound hotkey, passed checker, >=3 ch)
+    #    and exclude clone (`duplicate_reason`) or prompt-injection (`judge_injection`) stories from ALL three pools.
     eligible_stories: dict[str, VerifiedStoryInfo] = {}
+    disqualified_stories: dict[str, tuple[VerifiedStoryInfo, str]] = {}
     for wid in sorted(verified_stories.keys()):
         st = verified_stories[wid]
         if st.is_official:
@@ -278,6 +280,15 @@ def score_daily_log(
         if not st.miner_hotkey:
             continue
         if not st.checker_ok or st.qualified_chapters < MIN_QUALIFIED_CHAPTERS:
+            continue
+        if st.duplicate_reason:
+            disqualified_stories[wid] = (st, st.duplicate_reason)
+            continue
+        has_injection_flag = bool(
+            st.review_flag and "judge_injection" in str(st.review_flag).split(",")
+        )
+        if has_injection_flag:
+            disqualified_stories[wid] = (st, "judge_injection")
             continue
         eligible_stories[wid] = st
 
@@ -429,7 +440,41 @@ def score_daily_log(
     breakdowns: list[StoryScoreBreakdown] = []
     raw_by_hotkey: dict[str, int] = {}
 
-    for wid in sorted(eligible_stories.keys()):
+    for wid in sorted(set(eligible_stories.keys()) | set(disqualified_stories.keys())):
+        if wid in disqualified_stories:
+            st, disq_reason = disqualified_stories[wid]
+            hk = st.miner_hotkey or ""
+            raw_by_hotkey.setdefault(hk, 0)
+            plat_q = (
+                int(st.platform_quality_weight_pct)
+                if st.platform_quality_weight_pct is not None
+                else int(st.quality_weight_pct)
+            )
+            breakdowns.append(
+                StoryScoreBreakdown(
+                    world_id=wid,
+                    slug=st.slug,
+                    miner_hotkey=hk,
+                    qualified_chapters=st.qualified_chapters,
+                    quality_weight_pct=_clamp_int(int(st.quality_weight_pct), 0, MAX_QUALITY_WEIGHT_PCT),
+                    paid_gems=0,
+                    free_completions=0,
+                    work_points=0,
+                    paid_score=0,
+                    work_score=0,
+                    free_score=0,
+                    total_score=0,
+                    work_ineligible_reason=disq_reason,
+                    review_flag=st.review_flag,
+                    platform_quality_weight_pct=_clamp_int(plat_q, 0, MAX_QUALITY_WEIGHT_PCT),
+                    quality_source=st.quality_source,
+                    judge_model=st.judge_model,
+                    judge_total_score=st.judge_total_score,
+                    judge_dimensions=st.judge_dimensions,
+                )
+            )
+            continue
+
         st = eligible_stories[wid]
         hk = st.miner_hotkey or ""
         p_s = paid_scores[wid]
