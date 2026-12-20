@@ -16,7 +16,7 @@ import sys
 import time
 import urllib.request
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -433,7 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--api-url", help="Base URL of TwinDream platform (e.g. https://twindream.app)")
     source.add_argument("--offline-log", type=Path, help="Path to a signed daily log JSON file")
 
-    p.add_argument("--date", help="UTC date YYYY-MM-DD to fetch from --api-url (defaults to today UTC)")
+    p.add_argument("--date", help="UTC date YYYY-MM-DD to fetch from --api-url (defaults to yesterday UTC frozen log)")
     p.add_argument("--stories-dir", type=Path, help="Optional local directory of <slug>.story.json files for offline checking")
     p.add_argument(
         "--trust-fixture-chapters",
@@ -514,8 +514,8 @@ def run_once(args: argparse.Namespace) -> dict[str, Any]:
         signed_doc = json.loads(args.offline_log.read_text(encoding="utf-8"))
     else:
         base = args.api_url.rstrip("/")
-        qs = f"?date={args.date}" if args.date else ""
-        signed_doc = _http_get_json(f"{base}/api/subnet/daily-log{qs}")
+        target_date = args.date or (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+        signed_doc = _http_get_json(f"{base}/api/subnet/daily-log?date={target_date}")
 
     market = MarketParams(
         microusd_per_paid_gem=args.microusd_per_gem,
