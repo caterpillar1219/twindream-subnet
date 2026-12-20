@@ -787,7 +787,7 @@ def evaluate_story_quality(
             rubric_version=rubric_version,
             quality_weight_pct=0,
             quality_source="injection_rule",
-            judge_model=client.model_name if client is not None else None,
+            judge_model=None,
             total_score=0,
             dimensions=None,
             review_flag="judge_injection",

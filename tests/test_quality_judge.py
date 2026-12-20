@@ -202,6 +202,7 @@ def test_prompt_injection_rule_precheck_english_and_chinese(tmp_path: Path):
         assert res.quality_weight_pct == 0
         assert res.review_flag == "judge_injection"
         assert res.quality_source == "injection_rule"
+        assert res.judge_model is None
 
 
 def test_local_cache_hit_skips_llm_until_hash_or_model_changes(tmp_path: Path):

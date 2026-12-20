@@ -608,7 +608,11 @@ def run_once(args: argparse.Namespace) -> dict[str, Any]:
                     if b.judge_total_score is not None
                     else "n/a"
                 )
-                model_tag = b.judge_model or "n/a"
+                model_tag = (
+                    "not_called"
+                    if b.quality_source == "injection_rule"
+                    else (b.judge_model or "n/a")
+                )
                 extra_flags: list[str] = []
                 if b.work_ineligible_reason:
                     extra_flags.append(f"ineligible={b.work_ineligible_reason}")
