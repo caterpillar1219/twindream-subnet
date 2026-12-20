@@ -94,5 +94,37 @@
     "review_flag": null,
     "rubric_version": "v2",
     "total_score": 15
+  },
+  "bbec9083721c52ec9a66f9f3cbd2f0eaa9c9e82b945bca8fce1398bd302f1c80:v2:claude-opus-5-5-high": {
+    "content_hash": "bbec9083721c52ec9a66f9f3cbd2f0eaa9c9e82b945bca8fce1398bd302f1c80",
+    "dimensions": {
+      "characters": {
+        "rationale": "Strengths: Cassian is a complicated, morally compromised lead. He sealed a decree he knew was forged, he left the player's father in Varek's prison as bait and arrived 'four minutes late', and the Locked Door branch is framed outright as 'NOT ROMANTIC \u2014 HIS MORAL FAILURE'. His lines carry subtext ('Three steps... It is the farthest I can reach in time'; 'A sentence can be stayed only by the hand that sealed it'). Lord Edric's crushed right hand, his left-handed letter, and his refusal to forgive Cassian give the player a real conflict of loyalties. Marr's dry line ('Nobody has ever sat on his right') shows a voice of her own. Limitations: Th\u2026",
+        "score": 3
+      },
+      "endings": {
+        "rationale": "Strengths: There are 11 endings: 4 main endings (N, R, SR, SSR) and 7 bad endings. That includes one chapter-specific bad end for each of Chapters 1\u20136 plus a regicide ending. Several bad ends pay off earlier setup: in 'The Chancellor's Raven', Varek's nightshade tea ties back to the poisoning secret; in 'Two Nooses', the player's own signed contract comes back; 'The Bird That Stopped Singing' pays off the Locked Door. The main endings check built-up state: the R ending forbids a denounce testimony and needs affection 60; the SR ending needs the lie testimony and obsession 65; the SSR ending needs truth, returned, told_truth and 2 or more pro\u2026",
+        "score": 3
+      },
+      "plot_and_pacing": {
+        "rationale": "Strengths: Each of the six chapters is set somewhere new and moves the main conflict forward: the bargain on the balcony and in the study, Council and Varek's tea, the masquerade with the assassination attempt, the seal confrontation, the trial, and the coronation. Every chapter runs against a clock: the decree prints at dawn, page 47 must be recovered before midnight, Varek's coronation is set for seven days out, and the bargain ends at midnight. There is a real turn in the middle of the story: the signature on page 47 reads 'Examined and sealed. C. V.', which moves suspicion onto Cassian. Chapter 5 turns the setup around: Cassian is now th\u2026",
+        "score": 3
+      },
+      "prose_and_originality": {
+        "rationale": "Strengths: The later excerpts are sharp and specific: 'Five hundred candles and not one honest face'; 'the only way to know a man tonight is by what he looks at'; 'humble as a knife in a drawer'. In Chapter 5, the guards stripped Cassian's gloves 'so that you would see it', which says more by implication than by explanation. The motifs return in a way that feels deliberate: the raven stitched inside the collar, the signet ring kept over his heart, 'straight as a verdict' handwriting, and the 'three steps' line. Limitations: The Chapter 1 opening falls back on stock dark-romance phrasing ('Rain silvers the basalt parapet', 'voice calm enough\u2026",
+        "score": 3
+      },
+      "weight_of_choices": {
+        "rationale": "Strengths: Flags carry across chapters. The Chapter 2 choice (told_truth, proof_perrin, varek_offer/contract) feeds the SSR requirement, and the signed contract comes back in the 'Two Nooses' bad end. The Chapter 3 choice between saving Cassian and chasing the courier changes page47_version. Chapter 4 splits into Open Door and Locked Door. The Chapter 5 testimony choice (truth, lie, or denounce) controls Cassian's custody, the R, SR and SSR endings, and a conditional Chapter 6 scene where the player can stay his execution (when testimony is 'denounce'). In Chapter 6 the player can only present proofs she actually holds, and the SSR ending ne\u2026",
+        "score": 2
+      }
+    },
+    "fallback_reason": null,
+    "judge_model": "claude-opus-5-5-high",
+    "quality_source": "judge",
+    "quality_weight_pct": 120,
+    "review_flag": null,
+    "rubric_version": "v2",
+    "total_score": 14
   }
 }
