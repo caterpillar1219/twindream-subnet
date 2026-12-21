@@ -35,12 +35,12 @@ twindream-validator \
 
 ---
 
-## Pre-Existing Work Disclosure
+## Repository Architecture & Originality
 
-In accordance with the 2026 Bittensor Global Hackathon rules:
+TwinDream is organized into two repositories, both initialized and built from scratch during the **2026 Bittensor Global Hackathon** window (an earlier Chinese-language prototype of *After Leifeng Pagoda* served only as design inspiration; no code or assets were carried over):
 
-- **Pre-existing (built prior to the hackathon, kept in a separate private consumer-app repository):** The TwinDream Next.js web application, AI visual-novel story engine, theater player UI, creator studio, story checker logic, and three flagship benchmark stories (*Crimson Crown*, *After Leifeng Pagoda*, *Dead Air on the Lantern*). Official flagship stories serve only as quality benchmarks and player acquisition and **never claim miner emissions**.
-- **Built during the hackathon (this repository + platform subnet endpoints):** The entire Bittensor creator subnet layer — sr25519 daily-log signing & hotkey-binding protocol, public `.story.json` & daily-log export APIs, standalone Node CLI bundle of the story checker invoked by Python validators, 100% pure-integer 3-pool scoring engine (`uint16` exact weights), validator & miner CLIs, cross-language Node↔Python sr25519 verification tests, and testnet/localnet deployment tooling.
+- **Private consumer app repository (`twindream`, initialized Dec 10, 2026):** The TwinDream Next.js web application, AI visual-novel story engine, theater player UI, creator studio, anti-abuse heuristics, and three flagship stories (*Crimson Crown*, *After Leifeng Pagoda*, *Dead Air on the Lantern*). Kept closed-source to protect commercial IP and anti-sybil controls while exposing public sr25519-signed daily logs and pinned `.story.json` exports. Official flagship stories serve only as quality benchmarks and player acquisition and **never claim miner emissions**.
+- **Public MIT subnet repository (`twindream-subnet`, initialized Dec 13, 2026 — this repo):** The complete Bittensor creator subnet layer — sr25519 daily-log verification & hotkey-binding protocol, standalone Node CLI bundle of the canonical TypeScript story checker, narrative-skeleton clone detector, validator-side Rubric v2 quality judge & pre-LLM prompt-injection guard, 100% pure-integer 3-pool scoring engine (`uint16` exact weights), 8-attack red-team audit suite, validator & miner CLIs, published testnet judge cache, and testnet/localnet deployment tooling. Any outsider can reproduce exact `NetUID 717` weights with zero access to private code.
 
 ---
 
