@@ -5,7 +5,7 @@
 > **2026 Bittensor Global Hackathon · Track 1 — Build a Subnet**
 > Open-source validator, pure-integer 3-pool scoring engine, validator-side Rubric v2 story quality judge, sr25519 log verification, narrative-skeleton clone detector, 8-attack red-team audit suite, miner CLI, and canonical TypeScript story checker for the **TwinDream** AI Interactive Visual-Novel Creator Subnet.
 >
-> **Live Public Beta:** [https://twindream.app](https://twindream.app) · **Live Subnet Ledger:** [https://twindream.app/subnet](https://twindream.app/subnet) · **Bittensor Testnet:** **`NetUID 717`**
+> **Live Public Beta:** [https://twindream.app](https://twindream.app) · **Live Subnet Ledger:** [https://twindream.app/subnet](https://twindream.app/subnet) · **Demo Video:** [https://youtu.be/__CYEp7VZ08](https://youtu.be/__CYEp7VZ08) · **Bittensor Testnet:** **`NetUID 717`**
 
 ---
 
